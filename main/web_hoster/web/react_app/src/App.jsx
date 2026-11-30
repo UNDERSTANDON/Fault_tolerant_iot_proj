@@ -260,7 +260,7 @@ function AppShell({ auth, smartHome, showSplash }) {
             {effectiveScreen === 'SENSORS' && (
               <SensorsView
                 rooms={rooms}
-                networkState={networkState}
+                hardwareStatus={hardwareStatus}
                 isVisitor={isVisitor}
               />
             )}

@@ -16,6 +16,8 @@ implemented AP+STA reconnect behavior remains in place; defer further changes
 or expanded AP+STA acceptance until the Firebase delivery stage has passed
 review and the user has committed that stage.
 
+This spec is currently proceed by the collaborator.
+
 ## Goal
 
 Establish reliable local access when the configured Wi-Fi hotspot/router is
