@@ -1,0 +1,16 @@
+Firebase synthetic-event AI analysis trigger
+Date: 2026-11-29
+
+Validation:
+- `npm --prefix functions test`: 7 tests passed.
+- Targeted ESLint on `ai_analysis.js`, `ai_analysis.test.js`, and `index.js` passed.
+- Firebase Functions SDK export inspection confirmed a v2 Firestore-created
+  trigger for `testEventNotifications/{eventId}` in `us-central1`.
+
+Coverage includes structured AI response validation, synthetic-event
+validation, explicit test-project matching, duplicate completion handling,
+critical-event review status, retry exhaustion, and bounded prompt content.
+
+No Firebase Functions deployment, Firestore write, or live Vertex AI model
+request was made. Cloud IAM, model availability, billing, and deployed
+end-to-end behavior remain unverified.

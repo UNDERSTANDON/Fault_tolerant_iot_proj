@@ -42,6 +42,32 @@ The live test-project verification is recorded in
 The physical-device run and document readback are recorded in
 `specs/log_evidence/firebase_cloud_delivery/esp32-live-cloud-delivery-2026-11-27.txt`.
 
+#### AI analysis trigger status
+
+A Firebase Functions v2 Firestore-create trigger is implemented for the
+synthetic-only `testEventNotifications` collection. It validates the existing
+test event envelope and ignores documents that are not marked as synthetic
+ESP32 mock notifications. Valid events are sent to Gemini through Vertex AI
+using the server-side `@google/genai` SDK and the Cloud Functions runtime
+identity. The default model is `gemini-2.5-flash` in `us-central1`; the model
+can be selected with `AI_ANALYSIS_MODEL`.
+
+The function writes its bounded structured result to a separate
+`testEventAnalyses/{event_id}` document. It records processing/completion
+status, deduplicates completed deliveries, uses a short transactional claim,
+and stops after five provider attempts. Its prompt labels the event as mock
+data and prohibits real-world hazard conclusions or equipment actions. The
+function refuses to call the model unless
+`AI_ANALYSIS_TEST_PROJECT_ID` matches the deployed runtime project.
+
+The handler and validation have local unit tests. No Functions deployment or
+live Vertex AI call has been performed. Before deployment, configure a
+dedicated test Firebase project, enable the Vertex AI API, set the explicit
+test-project parameter, and grant the function runtime identity the required
+Vertex AI permission. This does not enable AI analysis of production events.
+No automatic retention/TTL policy is configured for analysis documents;
+retention remains a test-project decision.
+
 An initial broker check incorrectly treated a successful QoS 1 SUBACK as
 proof that a write-only identity could read messages. The active broker may
 acknowledge a subscription while its ACL filters message delivery. The
@@ -138,8 +164,8 @@ rules separately, then use an approved server-side identity for delivery.
   device-control commands.
 - Always-on or unbounded mock publishing, and synthetic events in production
   topics, dashboards, or Firestore collections.
-- Firebase-triggered actuator actions, AI analysis, push notifications, and
-  public/remote access.
+- Firebase-triggered actuator actions, analysis of production events, push
+  notifications, and public/remote access.
 - AP+STA changes, fallback AP routing to the laptop/Internet, GPIO mapping,
   and physical sensor/actuator integration.
 - Claims of exactly-once delivery; the target is at-least-once attempts with
@@ -162,6 +188,10 @@ rules separately, then use an approved server-side identity for delivery.
    not silently discarded or retried forever.
 6. Firebase status and queue depth are reported separately from local Wi-Fi,
    MQTT broker, ESP32, and dashboard state.
+7. A Firebase Functions v2 trigger analyzes only validated synthetic documents
+   in `testEventNotifications` through Vertex AI Gemini. It writes advisory
+   output to `testEventAnalyses`; it cannot issue device commands or establish
+   real sensor/hazard conditions.
 
 Firebase must not be used as the authorization boundary for local device
 control. The local MQTT broker and local controller remain authoritative for
@@ -195,6 +225,9 @@ local operation.
   whether low-priority telemetry may be coalesced or dropped. Warning/critical
   overflow must be explicit and observable.
 - Which non-secret metrics/status the local dashboard should display.
+- Production AI event types, model/provider, retention, privacy review, budget
+  limits, and operator-facing presentation. These remain unresolved; the
+  implemented trigger is isolated to the synthetic test collection.
 
 ## Implementation and verification steps
 
@@ -240,14 +273,29 @@ local operation.
    - Ensure synthetic messages cannot be consumed as real sensor data or
      control commands, even if they reach the broker.
 
-5. **Expose truthful local status**
+5. **Add test-only AI analysis**
+   - Trigger a Firebase Functions v2 `onDocumentCreated` handler only for
+     `testEventNotifications/{eventId}`.
+   - Validate the exact synthetic event schema and source markers before
+     sending any event text to the model.
+   - Use Vertex AI Gemini with the function runtime identity; do not put model
+     credentials in the event, firmware, or browser.
+   - Require `AI_ANALYSIS_TEST_PROJECT_ID` to match the runtime Firebase
+     project, and write results to the separate `testEventAnalyses` collection.
+   - Bound output fields, provider retries, concurrency, and generated tokens.
+     Do not treat analysis as a hazard determination or actuator instruction.
+   - Verify duplicate-delivery handling, invalid-event rejection, retry
+     exhaustion, and the explicit test-project guard. (Handler unit tests
+     passed; a live model call and deployment remain pending.)
+
+6. **Expose truthful local status**
    - Report Firebase connected/unavailable, pending count, oldest pending
      event age, last successful upload, and permanent failures separately.
    - Do not expose service-account credentials or sensitive event contents in
      browser responses.
    - Do not label broker acceptance as cloud persistence.
 
-6. **Verify failure and recovery**
+7. **Verify failure and recovery**
    - Enable the ESP32 mock publisher in a test build, connect it to the local
      broker, and verify generated events travel through the bridge and durable
      outbox to the isolated Firestore test destination.
@@ -265,7 +313,7 @@ local operation.
    - Inspect repository, Docker image/build context, logs, and browser assets
      for credentials and unintended event data.
 
-7. **Record and stop for review**
+8. **Record and stop for review**
    - Record the tested event schema, Firebase project environment (without
      secrets), delivery/duplicate results, outage recovery, outbox policies,
      and unresolved risks.
@@ -304,5 +352,7 @@ ESP32 publishing, real cloud credentials, or live Firebase delivery.
   control and Docker image layers, and absent from logs/browser assets.
 - Test/simulated messages are never represented as sensor readings or
   production events.
+- AI analysis accepts only schema-valid synthetic test events, writes to a
+  separate test analysis collection, and never controls devices.
 - User reviews the evidence and independently commits this stage before
   deferred AP+STA or GPIO work begins.

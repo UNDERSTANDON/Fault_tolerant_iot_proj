@@ -343,6 +343,40 @@ checks run with `npm --prefix local_server test`. A live cloud write still
 requires the user-configured test project and service identity; no Firebase
 credentials are included in this repository.
 
+#### Synthetic notification AI analysis
+
+The Firebase Functions code includes a Firestore `onDocumentCreated` trigger
+for `testEventNotifications/{eventId}` only. It accepts only the versioned
+`esp32_mock` synthetic envelope and writes its bounded result to the separate
+`testEventAnalyses/{eventId}` collection. It calls Gemini through Vertex AI
+using the Cloud Function runtime identity; there is no API key or service
+account credential in the event or client. Model output is advisory test
+analysis only, not a sensor reading, hazard determination, or device command.
+
+Run the local handler tests with:
+
+```powershell
+npm --prefix functions test
+```
+
+For a cloud deployment, use a dedicated test Firebase project with Firestore,
+Cloud Functions, and Vertex AI enabled. Grant the function runtime service
+identity the Vertex AI User role (`roles/aiplatform.user`). Set
+`AI_ANALYSIS_TEST_PROJECT_ID` to exactly that project's ID when prompted by
+Firebase CLI; the function refuses model calls if the runtime project differs.
+`AI_ANALYSIS_MODEL` defaults to `gemini-2.5-flash`. Deploy only to the
+confirmed test project:
+
+```powershell
+firebase deploy --only functions:analyzeSyntheticNotification --project <test-project-id>
+```
+
+The trigger is not deployed by this change, and no live model request has been
+made. Provider retries stop after five attempts per event to bound repeated
+calls; review Vertex AI pricing and quota before enabling it in a cloud test
+project. Analysis documents have no automatic TTL and must be retained or
+cleaned up according to the test project's data policy.
+
 ### 30-minute LAN stability test
 
 Before starting, make sure the phone trusts the local CA. Start the HTTPS
