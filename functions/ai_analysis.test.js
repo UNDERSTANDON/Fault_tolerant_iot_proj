@@ -142,6 +142,7 @@ test("analyzes a valid event and stores a completed result", async () => {
   assert.equal(analysis.model, "test-model");
   assert.equal(analysis.analysis.assessment, "informational");
   assert.equal(analysis.claim_token, null);
+  assert.equal(analysis.updated_at, new Date(2000).toISOString());
 });
 
 test("critical test events always receive a review assessment", async () => {

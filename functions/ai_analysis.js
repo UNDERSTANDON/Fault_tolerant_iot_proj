@@ -253,6 +253,7 @@ function createAnalysisHandler({
           last_error_code: "attempt-limit",
           claim_token: null,
           lease_expires_at: null,
+          updated_at: new Date(now()),
         }, {merge: true});
         return "exhausted";
       }
@@ -263,6 +264,7 @@ function createAnalysisHandler({
         attempt: attempts + 1,
         claim_token: claimToken,
         lease_expires_at: new Date(now() + CLAIM_LEASE_MS),
+        updated_at: new Date(now()),
       }, {merge: true});
       return "claimed";
     });
@@ -309,6 +311,7 @@ function createAnalysisHandler({
           model,
           analysis,
           analyzed_at: new Date(now()),
+          updated_at: new Date(now()),
           claim_token: null,
           lease_expires_at: null,
           last_error_code: null,
@@ -330,6 +333,7 @@ function createAnalysisHandler({
               claim_token: null,
               lease_expires_at: null,
               last_error_code: getErrorCode(error),
+              updated_at: new Date(now()),
             }, {merge: true});
           }
         });

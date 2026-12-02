@@ -6,11 +6,12 @@ Implementation remains in progress, ahead of further AP+STA work and physical
 GPIO assignment. The local emulator test passed on 2026-11-26, and the live
 test-project MQTT-to-Firestore integration passed on 2026-11-27, including
 readback, exact replay, and temporary-document cleanup. A fresh physical ESP32
-run on 2026-11-27 generated four synthetic events; the exact four event IDs
-were read back from the test Firestore project with matching device, run,
-sequence, and synthetic markers. Production event delivery remains
-unimplemented. Store evidence under
+run on 2026-11-27 generated four synthetic events. Store evidence under
 `specs/log_evidence/firebase_cloud_delivery/`.
+Pushed successfully but failed call AI.
+Also, ESP32 events also pushed to the firestore, the AI trigger remains to
+be not working. See more at [ai_analysis_log](.\log_evidence\firebase_cloud_delivery\ai_analysis_log.png) &
+[real_esp_log](.\log_evidence\firebase_cloud_delivery\real_esp_log.png)
 
 ### Current implementation status
 
@@ -31,7 +32,11 @@ The local server stores test events before MQTT acknowledgement, uses a
 five minutes, and quarantines classified permanent failures. These are
 initial test-path policies, not production warning/critical retention
 decisions. Admin status is available from the authenticated local API; no
-dashboard event feed is implemented. A loopback-only Firestore emulator mode
+general cloud-event dashboard feed is implemented. A read-only authenticated
+local API endpoint and UI toast polling expose bounded results from the
+synthetic-only `testEventAnalyses` collection. Firebase credentials stay
+server-side, and AI output is not persisted into general notification history.
+A loopback-only Firestore emulator mode
 supports local smoke tests without cloud credentials. Its smoke test
 confirmed the worker writes the event, reads back the Firestore document,
 recognizes an exact replay as a duplicate, and clears the local outbox only
