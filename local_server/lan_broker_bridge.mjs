@@ -724,7 +724,10 @@ function handleDeviceCommandRequest(request, res) {
       return;
     }
 
-    const commandId = `cmd-${Date.now()}-${randomBytes(4).toString('hex')}`;
+    const rawCommandId = typeof parsed.commandId === 'string' ? parsed.commandId.trim() : '';
+    const commandId = /^[a-zA-Z0-9_-]{4,64}$/.test(rawCommandId)
+      ? rawCommandId
+      : `cmd-${Date.now()}-${randomBytes(4).toString('hex')}`;
     const timestampMs = Date.now();
     const commandPayload = {
       commandId,

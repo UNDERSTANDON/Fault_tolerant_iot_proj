@@ -18,6 +18,7 @@ export default function SensorsView({ rooms = [], hardwareStatus, isVisitor = fa
   const smokeSensors = allSensors.filter((s) => s.type === 'smoke');
   const hasLiveHardwareState = hardwareStatus?.isLive && hardwareStatus?.dataSource === 'ESP32-S3 Live';
   const smokeSummaryStatus = getSmokeSummaryStatus(smokeSensors, hasLiveHardwareState);
+  const hasSmokeAlert = smokeSummaryStatus === 'ALERT';
   const tempSensors = allSensors.filter((s) => s.type === 'temperature');
   const numericTemps = hasLiveHardwareState
     ? tempSensors.filter((s) => typeof s.value === 'number')

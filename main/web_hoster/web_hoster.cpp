@@ -234,11 +234,12 @@ namespace
 
           hardware_controller::CommandResult cmd_res = {};
           const bool ok = hardware_controller::execute_device_command(device_id, target_state, cmd_res);
-          cJSON_Delete(root);
 
           char ack_buf[384] = {};
           const uint64_t ts_ms = static_cast<uint64_t>(esp_timer_get_time() / 1000ULL);
-          if (!hardware_controller::format_command_ack_json(command_id, cmd_res, ts_ms, ack_buf, sizeof(ack_buf)))
+          const bool formatted = hardware_controller::format_command_ack_json(command_id, cmd_res, ts_ms, ack_buf, sizeof(ack_buf));
+          cJSON_Delete(root);
+          if (!formatted)
           {
                return httpd_resp_send_err(request, HTTPD_500_INTERNAL_SERVER_ERROR, "Failed to serialize ACK");
           }

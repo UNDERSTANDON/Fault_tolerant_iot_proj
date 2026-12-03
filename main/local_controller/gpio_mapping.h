@@ -27,6 +27,12 @@
 #ifndef CONFIG_LOCAL_GPIO_FAN_OUTPUT
 #define CONFIG_LOCAL_GPIO_FAN_OUTPUT -1
 #endif
+#ifndef CONFIG_LOCAL_GPIO_LCD_SDA
+#define CONFIG_LOCAL_GPIO_LCD_SDA -1
+#endif
+#ifndef CONFIG_LOCAL_GPIO_LCD_SCL
+#define CONFIG_LOCAL_GPIO_LCD_SCL -1
+#endif
 
 namespace local_controller
 {
@@ -41,7 +47,9 @@ namespace local_controller
         led_kitchen,
         led_hallway,
         door_servo,
-        fan_output
+        fan_output,
+        lcd_sda,
+        lcd_scl
     };
 
     struct GpioMapping
@@ -67,7 +75,9 @@ namespace local_controller
         {GpioRole::led_kitchen, CONFIG_LOCAL_GPIO_LED_KITCHEN},
         {GpioRole::led_hallway, CONFIG_LOCAL_GPIO_LED_HALLWAY},
         {GpioRole::door_servo, CONFIG_LOCAL_GPIO_DOOR_SERVO},
-        {GpioRole::fan_output, CONFIG_LOCAL_GPIO_FAN_OUTPUT}
+        {GpioRole::fan_output, CONFIG_LOCAL_GPIO_FAN_OUTPUT},
+        {GpioRole::lcd_sda, CONFIG_LOCAL_GPIO_LCD_SDA},
+        {GpioRole::lcd_scl, CONFIG_LOCAL_GPIO_LCD_SCL}
     };
 
     constexpr bool is_esp32s3_gpio_number(int pin)
