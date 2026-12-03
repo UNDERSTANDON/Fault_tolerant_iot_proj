@@ -9,7 +9,7 @@ export const INITIAL_ROOMS_DATA = [
     description: 'Apartment main entrance & foyer perimeter',
     devices: [
       { id: 'hallway_light', name: 'Hallway Light', model: 'LED · GPIO21', type: 'light', state: false, available: true },
-      { id: 'door_nfc', name: 'Smart Door Servo', model: 'Servo SG90 · GPIO8', type: 'lock', state: 'LOCKED', available: true }
+      { id: 'door_nfc', name: 'Smart Door Servo', model: 'Servo SG90 · GPIO10', type: 'lock', state: 'LOCKED', available: true }
     ],
     sensors: [
       { id: 'hallway_temp', name: 'Hallway Temperature', model: 'DHT11 · GPIO4', value: 'No Data', unit: '°C', type: 'temperature', status: 'NO DATA', source: 'No Data (ESP32-S3)' },

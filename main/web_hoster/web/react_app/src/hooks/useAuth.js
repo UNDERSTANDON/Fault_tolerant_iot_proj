@@ -363,12 +363,17 @@ export function useAuth() {
       return false;
     }
 
-    if (!useLocalVaultRef.current) {
+    const isEmbeddedFirmwareHost = typeof window !== 'undefined'
+      && window.location.protocol === 'http:'
+      && window.location.port === '';
+
+    if (!isEmbeddedFirmwareHost) {
       try {
         const data = await requestJson('/api/auth/login', {
           method: 'POST',
           body: JSON.stringify({ username, password })
         });
+        useLocalVaultRef.current = false;
         const signedInUser = data.user || null;
         setCurrentUser(signedInUser);
         setNeedsBootstrap(false);
@@ -378,6 +383,7 @@ export function useAuth() {
         return true;
       } catch (error) {
         if (error.isHttpError) {
+          useLocalVaultRef.current = false;
           setAuthError(error.message || 'Invalid username or password.');
           return false;
         }

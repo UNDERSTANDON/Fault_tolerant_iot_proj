@@ -520,7 +520,7 @@ export function useSmartHome() {
               source: 'ESP32-S3 Live (MQ-2)'
             };
           }
-          if (sensor.id === 'living_ap' || sensor.id === 'hallway_nfc_sensor') {
+          if (sensor.id === 'living_ap') {
             return { ...sensor, value: 'Connected', status: 'ONLINE', source: dataSourceLabel };
           }
           return sensor;
@@ -1053,7 +1053,7 @@ export function useSmartHome() {
     };
 
     const useEmbeddedApi = isEmbeddedFirmwareHost;
-    const useBridgeApi = !useEmbeddedApi && Boolean(bridgeHttpBase) && bridgeStatusRef.current === 'connected';
+    const useBridgeApi = !useEmbeddedApi && Boolean(bridgeHttpBase) && !isInsecureRemoteBridge;
 
     const stateAction = isLockType
       ? (targetState ? 'Unlocked' : 'Locked')
@@ -1081,7 +1081,35 @@ export function useSmartHome() {
     pendingDeviceUntilRef.current[deviceId] = Date.now() + 2500;
     updateRoomDeviceState(nextStateValue);
 
+    const clientCommandId = `cmd-web-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    let ackTimer = null;
+    let ackPromise = null;
+    const cleanupAckWaiter = (cmdId) => {
+      if (ackTimer) {
+        clearTimeout(ackTimer);
+        ackTimer = null;
+      }
+      if (cmdId) {
+        pendingAckWaitersRef.current.delete(cmdId);
+      }
+    };
+
+    if (useBridgeApi) {
+      ackPromise = new Promise((resolve) => {
+        ackTimer = setTimeout(() => {
+          pendingAckWaitersRef.current.delete(clientCommandId);
+          ackTimer = null;
+          resolve(null);
+        }, 1500);
+        pendingAckWaitersRef.current.set(clientCommandId, (ack) => {
+          cleanupAckWaiter(clientCommandId);
+          resolve(ack);
+        });
+      });
+    }
+
     const recordFailure = (errorMessage) => {
+      cleanupAckWaiter(clientCommandId);
       delete pendingDeviceUntilRef.current[deviceId];
       if (previousState !== undefined) {
         updateRoomDeviceState(previousState);
@@ -1107,7 +1135,7 @@ export function useSmartHome() {
         credentials: useEmbeddedApi ? 'same-origin' : 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          commandId: `cmd-web-${Date.now()}`,
+          commandId: clientCommandId,
           deviceId,
           targetState: targetStateStr
         })
@@ -1124,16 +1152,22 @@ export function useSmartHome() {
       let ackPin = data.hardwarePin ?? '?';
 
       if (useBridgeApi && data.commandId) {
-        const hardwareAck = await new Promise((resolve) => {
-          const timer = setTimeout(() => {
-            pendingAckWaitersRef.current.delete(data.commandId);
-            resolve(null);
-          }, 1200);
-          pendingAckWaitersRef.current.set(data.commandId, (ack) => {
-            clearTimeout(timer);
-            resolve(ack);
+        let hardwareAck = null;
+        if (data.commandId === clientCommandId && ackPromise) {
+          hardwareAck = await ackPromise;
+        } else {
+          cleanupAckWaiter(clientCommandId);
+          hardwareAck = await new Promise((resolve) => {
+            const timer = setTimeout(() => {
+              pendingAckWaitersRef.current.delete(data.commandId);
+              resolve(null);
+            }, 1200);
+            pendingAckWaitersRef.current.set(data.commandId, (ack) => {
+              clearTimeout(timer);
+              resolve(ack);
+            });
           });
-        });
+        }
 
         if (hardwareAck && hardwareAck.status === 'FAILED') {
           return recordFailure(hardwareAck.error || 'ESP32 hardware execution failed.');
@@ -1183,7 +1217,7 @@ export function useSmartHome() {
     } catch {
       return recordFailure('Network request to hardware controller failed.');
     }
-  }, [networkState.mode, addNotification, isEmbeddedFirmwareHost, bridgeHttpBase]);
+  }, [networkState.mode, addNotification, isEmbeddedFirmwareHost, bridgeHttpBase, isInsecureRemoteBridge]);
 
   const triggerFault = useCallback((faultType) => {
     if (transitionTimerRef.current) {

@@ -14,12 +14,16 @@ idf_component_register(
           "Fault_tolerant_iot_proj.cpp"
           "event_notifier/event_notifier.cpp"
           "hardware_controller/hardware_controller.cpp"
+          "hardware_controller/lcd_i2c.cpp"
           "local_controller/local_controller.cpp"
           "mqtt_connectivity/mqtt_connectivity.cpp"
           "web_hoster/web_hoster.cpp"
 
      PRIV_REQUIRES 
           "driver"
+          "esp_driver_gpio"
+          "esp_driver_ledc"
+          "esp_driver_i2c"
           "esp_adc"
           "esp_timer"
           "esp_wifi"

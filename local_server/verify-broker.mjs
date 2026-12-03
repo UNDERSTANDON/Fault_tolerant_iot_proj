@@ -123,8 +123,23 @@ async function assertPublisherCannotReadSyntheticTopic() {
     password: process.env.ESP32_MQTT_PASSWORD
   });
   try {
-    const grants = await client.subscribeAsync('test/esp32/notifications/v1', { qos: 1 });
-    if (grants.length !== 1 || grants[0].qos !== 128) {
+    const topic = 'test/esp32/notifications/v1';
+    const grants = await client.subscribeAsync(topic, { qos: 1 });
+    if (grants.length === 1 && grants[0].qos === 128) {
+      return;
+    }
+    // In MQTT 3.1.1, Mosquitto grants SUBACK and enforces write-only ACL by dropping delivery
+    const messageResult = waitForMessage(client, 750)
+      .then((message) => ({ received: true, message }))
+      .catch(() => ({ received: false }));
+    await client.publishAsync(topic, JSON.stringify({
+      schema_version: 1,
+      kind: 'synthetic_notification',
+      is_test: true,
+      event_id: 'acl-probe-00000001'
+    }), { qos: 1 });
+    const result = await messageResult;
+    if (result.received) {
       throw new Error('The publisher identity received read access to the synthetic event topic');
     }
   } finally {

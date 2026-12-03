@@ -31,6 +31,9 @@ export default defineConfig(({ command, mode }) => {
     define: {
       'import.meta.env.VITE_LAN_BRIDGE_URL': JSON.stringify(
         isDevServer ? env.VITE_LAN_BRIDGE_URL || '' : ''
+      ),
+      'import.meta.env.VITE_LOCAL_SERVER_URL': JSON.stringify(
+        isDevServer ? env.VITE_LOCAL_SERVER_URL || '' : ''
       )
     },
     ...(isDevServer
