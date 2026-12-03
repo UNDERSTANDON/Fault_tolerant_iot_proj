@@ -16,6 +16,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "gpio_mapping.h"
+#include "lcd_i2c.h"
 
 namespace
 {
@@ -332,7 +333,49 @@ namespace
                     current_state.mq2_scaled_mv = scaled_mv;
                     current_state.mq2_percent = mq2_pct;
                 }
+
+                const bool snap_dht_valid = current_state.dht_valid;
+                const float snap_temp = current_state.temperature_c;
+                const float snap_hum = current_state.humidity_pct;
+                const bool snap_mq2_valid = current_state.mq2_valid;
+                const bool snap_mq2_preheat = current_state.mq2_preheating;
+                const bool snap_smoke_alert = current_state.smoke_alert;
+                const int snap_mq2_pct = current_state.mq2_percent;
                 xSemaphoreGive(state_mutex);
+
+                if (lcd_i2c::is_ready())
+                {
+                    char line0[17] = {};
+                    char line1[17] = {};
+                    if (snap_dht_valid)
+                    {
+                        std::snprintf(line0, sizeof(line0), "T:%4.1fC  H:%4.1f%%",
+                                      static_cast<double>(snap_temp),
+                                      static_cast<double>(snap_hum));
+                    }
+                    else
+                    {
+                        std::snprintf(line0, sizeof(line0), "DHT11: No Data  ");
+                    }
+
+                    if (snap_smoke_alert)
+                    {
+                        std::snprintf(line1, sizeof(line1), "!! SMOKE ALERT !");
+                    }
+                    else if (snap_mq2_preheat)
+                    {
+                        std::snprintf(line1, sizeof(line1), "MQ2:Warmup %3d%%", snap_mq2_pct);
+                    }
+                    else if (snap_mq2_valid)
+                    {
+                        std::snprintf(line1, sizeof(line1), "Gas:OK     %3d%%", snap_mq2_pct);
+                    }
+                    else
+                    {
+                        std::snprintf(line1, sizeof(line1), "MQ2: No Data    ");
+                    }
+                    lcd_i2c::update_lines(line0, line1);
+                }
             }
 
             vTaskDelay(pdMS_TO_TICKS(POLL_INTERVAL_MS));
@@ -443,11 +486,15 @@ namespace hardware_controller
             }
         }
 
-        ESP_LOGI(TAG, "Hardware initialized (DHT11=%d, MQ2=%d, LEDs=%d/%d/%d/%d, Servo=%d, Fan=%d)",
+        // 5. Configure optional LCD 1602 I2C display
+        lcd_i2c::init(CONFIG_LOCAL_GPIO_LCD_SDA, CONFIG_LOCAL_GPIO_LCD_SCL);
+
+        ESP_LOGI(TAG, "Hardware initialized (DHT11=%d, MQ2=%d, LEDs=%d/%d/%d/%d, Servo=%d, Fan=%d, LCD=%d/%d)",
                  CONFIG_LOCAL_GPIO_DHT11, CONFIG_LOCAL_GPIO_MQ2_ADC,
                  CONFIG_LOCAL_GPIO_LED_LIVING, CONFIG_LOCAL_GPIO_LED_BEDROOM,
                  CONFIG_LOCAL_GPIO_LED_KITCHEN, CONFIG_LOCAL_GPIO_LED_HALLWAY,
-                 CONFIG_LOCAL_GPIO_DOOR_SERVO, CONFIG_LOCAL_GPIO_FAN_OUTPUT);
+                 CONFIG_LOCAL_GPIO_DOOR_SERVO, CONFIG_LOCAL_GPIO_FAN_OUTPUT,
+                 CONFIG_LOCAL_GPIO_LCD_SDA, CONFIG_LOCAL_GPIO_LCD_SCL);
 #else
         current_state.hardware_enabled = false;
         ESP_LOGI(TAG, "Real hardware drivers disabled by Kconfig (CONFIG_LOCAL_HARDWARE_ENABLE=n)");

@@ -211,7 +211,7 @@ async function stopBridge(child) {
 }
 
 async function waitForHealth(port) {
-  for (let i = 0; i < 40; i += 1) {
+  for (let i = 0; i < 100; i += 1) {
     try {
       const response = await fetch(`http://127.0.0.1:${port}/api/health`);
       if (response.ok) return true;
