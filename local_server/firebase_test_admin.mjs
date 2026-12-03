@@ -15,7 +15,7 @@ function isWithinDirectory(directory, candidate) {
     && !relative.startsWith(`..${path.sep}`));
 }
 
-export async function createFirebaseTestWriter({
+export async function createFirebaseTestFirestore({
   testProjectId,
   productionProjectId,
   useEmulator = false,
@@ -86,5 +86,9 @@ export async function createFirebaseTestWriter({
     throw new Error('Firebase Admin app is configured for a different project.');
   }
 
-  return createFirestoreTestWriter(getFirestore(app));
+  return getFirestore(app);
+}
+
+export async function createFirebaseTestWriter(options) {
+  return createFirestoreTestWriter(await createFirebaseTestFirestore(options));
 }

@@ -384,7 +384,7 @@ export default function App() {
   });
 
   const auth = useAuth();
-  const smartHome = useSmartHome();
+  const smartHome = useSmartHome(auth.isAuthenticated);
 
   useEffect(() => {
     if (!showSplash) return undefined;

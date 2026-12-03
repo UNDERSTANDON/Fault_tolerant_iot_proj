@@ -1,0 +1,22 @@
+Firebase AI model smoke test preflight
+Date: 2026-12-02
+Result: Blocked; no new smoke-test event was created.
+
+Approved test project: testprojectesp32s3forfirebase
+Deployed function: analyzeSyntheticNotification (us-central1, Node.js 24)
+Local AI_ANALYSIS_MODEL: gemini-3.5-flash-lite
+
+The Firebase CLI lists the deployed Firestore-created function in the approved
+test project. Existing function logs from 2026-11-30 show HTTP 403
+SERVICE_DISABLED for aiplatform.googleapis.com (Agent Platform API). They also
+show retries exhausting for existing synthetic event IDs ending in -3 and -4.
+No new Firestore document or Vertex AI request was created during this
+preflight.
+
+Before the smoke test:
+- Enable aiplatform.googleapis.com in the test project.
+- Verify the function runtime service account has roles/aiplatform.user.
+- Confirm the deployed AI_ANALYSIS_MODEL value and the model's availability at
+  the configured Vertex AI location (us-central1).
+- Use one fresh synthetic event ID only after these checks; do not edit or
+  replay the exhausted events.

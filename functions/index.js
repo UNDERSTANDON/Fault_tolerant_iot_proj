@@ -4,7 +4,7 @@ const {GoogleGenAI} = require("@google/genai");
 const {getApps, initializeApp} = require("firebase-admin/app");
 const {getFirestore} = require("firebase-admin/firestore");
 const {setGlobalOptions} = require("firebase-functions");
-const {defineString} = require("firebase-functions/params");
+const {defineSecret, defineString} = require("firebase-functions/params");
 const {onDocumentCreated} = require("firebase-functions/v2/firestore");
 const logger = require("firebase-functions/logger");
 const {
@@ -21,30 +21,19 @@ if (getApps().length === 0) initializeApp();
 
 const firestore = getFirestore();
 const analysisModel = defineString("AI_ANALYSIS_MODEL", {
-  default: "gemini-2.5-flash",
+  default: "gemini-3.5-flash-lite",
 });
 const analysisTestProject = defineString("AI_ANALYSIS_TEST_PROJECT_ID");
+const geminiApiKey = defineSecret("GEMINI_API_KEY");
 let genAI;
 
 /**
- * Lazily initializes Vertex AI with the function's runtime identity.
- * @return {GoogleGenAI} Vertex AI client.
+ * Lazily initializes Gemini Developer API with its bound Secret Manager key.
+ * @return {GoogleGenAI} Gemini Developer API client.
  */
 function getGenAI() {
   if (!genAI) {
-    const project = process.env.GCLOUD_PROJECT ||
-      process.env.GOOGLE_CLOUD_PROJECT;
-    if (!project) {
-      const error = new Error(
-          "Cloud project ID is unavailable to the function runtime.");
-      error.code = "missing-project-id";
-      throw error;
-    }
-    genAI = new GoogleGenAI({
-      vertexai: true,
-      project,
-      location: "us-central1",
-    });
+    genAI = new GoogleGenAI({apiKey: geminiApiKey.value()});
   }
   return genAI;
 }
@@ -108,6 +97,7 @@ async function analyzeOnlyInConfiguredTestProject(cloudEvent) {
 exports.analyzeSyntheticNotification = onDocumentCreated({
   document: `${TEST_EVENT_COLLECTION}/{eventId}`,
   region: "us-central1",
+  secrets: [geminiApiKey],
   memory: "256MiB",
   timeoutSeconds: 120,
   maxInstances: 2,
