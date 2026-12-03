@@ -12,8 +12,10 @@ import {
   TEST_NOTIFICATION_TOPIC,
   TestEventDeliveryWorker,
   TestEventOutbox,
+  createFirestoreTestWriter,
   validateTestNotification
 } from './test_event_delivery.mjs';
+import { listTestEventAnalyses } from './firebase_test_analysis.mjs';
 import {
   DEFAULT_NOTIFICATION_FIREBASE_PROJECT_ID,
   NotificationHistoryStore
@@ -100,6 +102,7 @@ const sessionStore = new Map();
 const loginAttempts = new Map();
 let testEventOutboxReady = false;
 let testFirebaseWriterReady = false;
+let testFirebaseFirestore = null;
 let testEventWorker = null;
 const MAX_LOGIN_ATTEMPTS = 5;
 const LOGIN_ATTEMPT_WINDOW_MS = 15 * 60 * 1000;
@@ -886,6 +889,11 @@ bridgeServer.on('request', (request, res) => {
     return;
   }
 
+  if (url.pathname === '/api/notifications/ai-analysis') {
+    handleTestEventAnalysisRequest(request, res);
+    return;
+  }
+
   if (url.pathname === '/api/admin/test-events/status' && request.method === 'GET') {
     const user = requireAuth(request);
     if (!user) {
@@ -946,6 +954,36 @@ bridgeServer.on('request', (request, res) => {
 
   sendJson(res, 404, { error: 'Not found.' });
 });
+
+function handleTestEventAnalysisRequest(request, res) {
+  const user = requireAuth(request);
+  if (!user) {
+    sendJson(res, 401, { error: 'Authentication required.' });
+    return;
+  }
+  if (request.method !== 'GET') {
+    sendJson(res, 405, { error: 'Unsupported method.' });
+    return;
+  }
+  if (!config.firestoreTestEnabled) {
+    sendJson(res, 503, { error: 'Synthetic AI analysis feed is disabled.' });
+    return;
+  }
+  if (!testFirebaseFirestore) {
+    sendJson(res, 503, { error: 'Synthetic AI analysis feed is unavailable.' });
+    return;
+  }
+
+  listTestEventAnalyses(testFirebaseFirestore)
+    .then((analyses) => sendJson(res, 200, { analyses }))
+    .catch((error) => {
+      const code = String(error.code || 'unknown')
+        .replace(/[^a-zA-Z0-9_-]/g, '')
+        .slice(0, 64);
+      console.error(`Could not read the synthetic AI analysis feed (${code || 'unknown'}).`);
+      sendJson(res, 503, { error: 'Synthetic AI analysis feed is unavailable.' });
+    });
+}
 
 function handleNotificationHistoryRequest(request, res) {
   const user = requireAuth(request);
@@ -1256,8 +1294,8 @@ async function initializeTestEventDelivery() {
 
   let writer = null;
   try {
-    const { createFirebaseTestWriter } = await import('./firebase_test_admin.mjs');
-    writer = await createFirebaseTestWriter({
+    const { createFirebaseTestFirestore } = await import('./firebase_test_admin.mjs');
+    testFirebaseFirestore = await createFirebaseTestFirestore({
       testProjectId: config.firebaseTestProjectId,
       productionProjectId: config.firebaseProductionProjectId,
       useEmulator: config.firestoreTestEmulator,
@@ -1265,8 +1303,10 @@ async function initializeTestEventDelivery() {
       credentialsPath: config.firebaseCredentialsPath,
       repositoryRoot: path.resolve(__dirname, '..')
     });
+    writer = createFirestoreTestWriter(testFirebaseFirestore);
     testFirebaseWriterReady = true;
   } catch {
+    testFirebaseFirestore = null;
     console.error(
       'Firebase test writer is unavailable; synthetic events will remain in the local outbox until configuration is fixed and the bridge restarts.'
     );

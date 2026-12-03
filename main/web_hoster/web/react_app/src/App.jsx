@@ -260,7 +260,7 @@ function AppShell({ auth, smartHome, showSplash }) {
             {effectiveScreen === 'SENSORS' && (
               <SensorsView
                 rooms={rooms}
-                networkState={networkState}
+                hardwareStatus={hardwareStatus}
                 isVisitor={isVisitor}
               />
             )}
@@ -384,7 +384,7 @@ export default function App() {
   });
 
   const auth = useAuth();
-  const smartHome = useSmartHome();
+  const smartHome = useSmartHome(auth.isAuthenticated);
 
   useEffect(() => {
     if (!showSplash) return undefined;

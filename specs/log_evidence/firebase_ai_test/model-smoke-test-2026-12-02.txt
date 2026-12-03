@@ -1,0 +1,42 @@
+Firebase AI model smoke test
+Date: 2026-12-02
+Project: testprojectesp32s3forfirebase (test project only)
+Function: analyzeSyntheticNotification, us-central1, Node.js 24
+Eventarc trigger region: nam5
+Locally configured model: gemini-3.5-flash-lite
+Result: FAILED; no completed analysis was written.
+
+Created one schema-valid synthetic event:
+aabbccddeeff-d87877785c7aa9ab-1
+
+The source document was accepted by the create-only Firestore trigger.
+The analysis document advanced to FAILED with attempt 5 and last_error_code
+"attempt-limit". Individual provider failures recorded error code "404".
+No model name or analysis response was written.
+
+The Firebase CLI confirmed the function is ACTIVE. Function deployment region
+us-central1 and Eventarc trigger region nam5 are separate from the Vertex AI
+model endpoint, which the deployed code configures as us-central1. Do not set
+the Vertex AI location to nam5.
+
+The supplied Cloud Run logs identify the provider response as HTTP 404 for this
+event. Google's official model endpoint availability table lists
+gemini-3.5-flash-lite for the global endpoint and the US/EU multi-region
+endpoints, but not for us-central1. This location mismatch is consistent with
+the 404. The model was requested from us-central1 by the deployed code.
+
+nam5 is the Firestore/Eventarc trigger region and is not a Vertex AI model
+endpoint. Do not substitute nam5 as the Vertex AI location.
+
+For a retry, choose one supported combination and redeploy first:
+- Keep us-central1 and use a model listed as supported there (for example,
+  gemini-2.5-flash in the official availability table); or
+- Keep gemini-3.5-flash-lite and configure a supported endpoint such as global
+  or the US multi-region endpoint, following the Gen AI SDK endpoint guidance.
+
+Do not create another event until the corresponding configuration has been
+deployed and verified. The error handler logs only a normalized provider code,
+so the Cloud Run records do not include the provider's detailed 404 message.
+
+No hardware event or production project was used. The failed source and
+analysis documents were retained for diagnosis.

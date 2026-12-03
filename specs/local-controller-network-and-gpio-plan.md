@@ -16,6 +16,13 @@ implemented AP+STA reconnect behavior remains in place; defer further changes
 or expanded AP+STA acceptance until the Firebase delivery stage has passed
 review and the user has committed that stage.
 
+This spec is currently proceed by the collaborator.
+The result is weird. For the first 2 hours of testing, everything works
+including the lights, sensor data (not testing with firebase). However,
+on the second flash, the lights refused to turn on. We tested the LEDs
+and they still work. Hot-swapped to a fresh one also doesn't turn on.
+The GPIO layout used is the default one.
+
 ## Goal
 
 Establish reliable local access when the configured Wi-Fi hotspot/router is

@@ -229,6 +229,8 @@ test('auth, roles, secrets, CSRF, sessions, revocation, and read-only bridge beh
     const sessionBeforeBootstrap = await requestJson(port, '/api/auth/session');
     assert.equal(sessionBeforeBootstrap.json.authenticated, false);
     assert.equal(sessionBeforeBootstrap.json.needsBootstrap, true);
+    const unauthenticatedAnalysisFeed = await requestJson(port, '/api/notifications/ai-analysis');
+    assert.equal(unauthenticatedAnalysisFeed.response.status, 401);
 
     const deniedBootstrap = await requestJson(port, '/api/auth/bootstrap-admin', {
       method: 'POST',
@@ -280,6 +282,16 @@ test('auth, roles, secrets, CSRF, sessions, revocation, and read-only bridge beh
     });
     assert.equal(adminLogin.response.status, 200);
     adminCookie = cookieValue(adminLogin.response.headers.get('set-cookie'));
+    const disabledAnalysisFeed = await requestJson(port, '/api/notifications/ai-analysis', {
+      cookie: adminCookie
+    });
+    assert.equal(disabledAnalysisFeed.response.status, 503);
+    assert.match(disabledAnalysisFeed.json.error, /feed is disabled/);
+    const unsupportedAnalysisFeedMethod = await requestJson(port, '/api/notifications/ai-analysis', {
+      method: 'POST',
+      cookie: adminCookie
+    });
+    assert.equal(unsupportedAnalysisFeedMethod.response.status, 405);
     const sessionCookie = adminLogin.response.headers.get('set-cookie');
     assert.match(sessionCookie, /HttpOnly/i);
     assert.match(sessionCookie, /SameSite=Lax/i);

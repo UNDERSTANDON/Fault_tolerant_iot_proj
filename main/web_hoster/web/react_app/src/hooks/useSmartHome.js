@@ -115,7 +115,7 @@ function isConnectivityTestPayload(topic, payload) {
     && payload.sequence > 0;
 }
 
-export function useSmartHome() {
+export function useSmartHome(isAuthenticated = false) {
   const localBridgeUrl = import.meta.env.VITE_LAN_BRIDGE_URL || '';
   const bridgeHttpBase = localBridgeUrl
     ? (import.meta.env.VITE_LOCAL_SERVER_URL
@@ -174,6 +174,9 @@ export function useSmartHome() {
   const transitionTimerRef = useRef(null);
   const roomsRef = useRef(rooms);
   const bridgeStatusRef = useRef(bridgeState.status);
+  const analysisStatusesRef = useRef(null);
+  const analysisNoticesRef = useRef(new Set());
+  const analysisFeedUnavailableRef = useRef(false);
   const lastHardwareTelemetryAtRef = useRef(0);
   const pendingDeviceUntilRef = useRef({});
   const pendingAckWaitersRef = useRef(new Map());
@@ -342,6 +345,126 @@ export function useSmartHome() {
         .catch(() => {});
     }
   }, [bridgeHttpBase]);
+
+  useEffect(() => {
+    if (!isAuthenticated || !bridgeHttpBase) {
+      analysisStatusesRef.current = null;
+      analysisNoticesRef.current.clear();
+      analysisFeedUnavailableRef.current = false;
+      return undefined;
+    }
+
+    let active = true;
+    let requestPending = false;
+    const showAnalysisNotice = (item) => {
+      const noticeStatus = item.status === 'COMPLETED' ? 'completed' : 'failed';
+      const noticeId = `${item.eventId}:${noticeStatus}`;
+      if (analysisNoticesRef.current.has(noticeId)) return;
+      analysisNoticesRef.current.add(noticeId);
+
+      if (noticeStatus === 'completed') {
+        addNotification({
+          id: `ai-analysis-${noticeId}`,
+          type: item.analysis.assessment === 'review' ? 'warning' : 'info',
+          title: 'Synthetic event AI analysis',
+          message: `${item.analysis.assessment === 'review' ? 'Review: ' : ''}${item.analysis.summary} Recommendation: ${item.analysis.recommendation}`,
+          source: 'Firebase synthetic test analysis',
+          skipHistory: true
+        });
+      } else {
+        addNotification({
+          id: `ai-analysis-${noticeId}`,
+          type: 'warning',
+          title: 'Synthetic event AI analysis failed',
+          message: `The test analysis did not complete (${item.errorCode || 'unknown'}).`,
+          source: 'Firebase synthetic test analysis',
+          skipHistory: true
+        });
+      }
+    };
+
+    const fetchAnalysisResponses = async () => {
+      if (requestPending) return;
+      requestPending = true;
+      try {
+        const response = await fetch(`${bridgeHttpBase}/api/notifications/ai-analysis`, {
+          credentials: 'include',
+          cache: 'no-store'
+        });
+        if (response.status === 401) return;
+        if (!response.ok) {
+          throw new Error(`AI analysis feed request failed with HTTP ${response.status}.`);
+        }
+
+        const data = await response.json();
+        if (!Array.isArray(data?.analyses)) {
+          throw new Error('AI analysis feed returned an invalid response.');
+        }
+        if (!active) return;
+        analysisFeedUnavailableRef.current = false;
+
+        const analyses = data.analyses.filter((item) =>
+          item
+          && typeof item.eventId === 'string'
+          && ['PROCESSING', 'COMPLETED', 'FAILED'].includes(item.status));
+        if (analysisStatusesRef.current === null) {
+          analysisStatusesRef.current = new Map(
+            analyses.map((item) => [item.eventId, item.status])
+          );
+          const latestCompleted = analyses.find((item) =>
+            item.status === 'COMPLETED'
+            && item.analysis
+            && typeof item.analysis.summary === 'string'
+            && typeof item.analysis.assessment === 'string'
+            && typeof item.analysis.recommendation === 'string');
+          if (latestCompleted) {
+            showAnalysisNotice(latestCompleted);
+          } else {
+            const latestFailed = analyses.find((item) => item.status === 'FAILED');
+            if (latestFailed) showAnalysisNotice(latestFailed);
+          }
+          return;
+        }
+
+        for (const item of analyses) {
+          const previousStatus = analysisStatusesRef.current.get(item.eventId);
+          analysisStatusesRef.current.set(item.eventId, item.status);
+
+          if (item.status === 'COMPLETED'
+            && previousStatus !== 'COMPLETED'
+            && item.analysis
+            && typeof item.analysis.summary === 'string'
+            && typeof item.analysis.assessment === 'string'
+            && typeof item.analysis.recommendation === 'string') {
+            showAnalysisNotice(item);
+          } else if (item.status === 'FAILED'
+            && previousStatus !== 'FAILED') {
+            showAnalysisNotice(item);
+          }
+        }
+      } catch {
+        if (!active || analysisFeedUnavailableRef.current) return;
+        analysisFeedUnavailableRef.current = true;
+        addNotification({
+          id: 'ai-analysis-feed-unavailable',
+          type: 'warning',
+          title: 'AI analysis feed unavailable',
+          message: 'The local server could not fetch synthetic Firebase analysis results.',
+          source: 'Firebase synthetic test analysis',
+          skipHistory: true
+        });
+      } finally {
+        requestPending = false;
+      }
+    };
+
+    fetchAnalysisResponses();
+    const timer = setInterval(fetchAnalysisResponses, 15000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [addNotification, bridgeHttpBase, isAuthenticated]);
 
   const deleteNotificationHistoryItem = useCallback(async (targetId) => {
     if (!targetId) return;

@@ -1,10 +1,11 @@
 import { Thermometer, Flame, ShieldCheck, Eye, Cpu, Activity, Clock } from 'lucide-react';
 import SensorCard from '../SensorCard/SensorCard';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { getSmokeSummaryStatus } from './sensorSummary.js';
 import styles from './SensorsView.module.css';
 
-export default function SensorsView({ rooms = [], networkState, isVisitor = false }) {
-  const { t, translateSource } = useLanguage();
+export default function SensorsView({ rooms = [], hardwareStatus, isVisitor = false }) {
+  const { t, locale, translateSource } = useLanguage();
 
   const allSensors = rooms.flatMap((room) =>
     (room.sensors || []).map((sensor) => ({
@@ -15,11 +16,22 @@ export default function SensorsView({ rooms = [], networkState, isVisitor = fals
   );
 
   const smokeSensors = allSensors.filter((s) => s.type === 'smoke');
-  const hasSmokeAlert = smokeSensors.some((s) => s.status === 'ALERT');
+  const hasLiveHardwareState = hardwareStatus?.isLive && hardwareStatus?.dataSource === 'ESP32-S3 Live';
+  const smokeSummaryStatus = getSmokeSummaryStatus(smokeSensors, hasLiveHardwareState);
+  const hasSmokeAlert = smokeSummaryStatus === 'ALERT';
   const tempSensors = allSensors.filter((s) => s.type === 'temperature');
-  const numericTemps = tempSensors.filter((s) => typeof s.value === 'number');
+  const numericTemps = hasLiveHardwareState
+    ? tempSensors.filter((s) => typeof s.value === 'number')
+    : [];
   const rawActiveSource = allSensors.find((s) => s.source)?.source || 'No Data (ESP32-S3)';
   const activeSource = translateSource(rawActiveSource);
+  const telemetrySource = hardwareStatus?.isLive
+    ? translateSource(hardwareStatus.dataSource)
+    : t('common.noData');
+  const lastTelemetryTime = hardwareStatus?.lastTelemetryAt
+    ? new Date(hardwareStatus.lastTelemetryAt).toLocaleTimeString(locale)
+    : t('common.noData');
+  const configuredSensorCount = allSensors.filter((sensor) => sensor.type !== 'gateway').length;
   const avgTemp =
     numericTemps.length > 0
       ? `${(numericTemps.reduce((sum, s) => sum + Number(s.value), 0) / numericTemps.length).toFixed(1)} °C`
@@ -45,8 +57,8 @@ export default function SensorsView({ rooms = [], networkState, isVisitor = fals
             <Activity size={20} />
           </div>
           <div className={styles.kpiMeta}>
-            <span className={styles.kpiLabel}>{t('sensorsView.monitoredSensors')}</span>
-            <span className={styles.kpiValue}>{t('sensorsView.activeNodes', { count: allSensors.length })}</span>
+            <span className={styles.kpiLabel}>{t('sensorsView.configuredSensors')}</span>
+            <span className={styles.kpiValue}>{configuredSensorCount}</span>
             <span className={styles.kpiSub}>{t('sensorsView.acrossZones', { count: rooms.length })}</span>
           </div>
         </div>
@@ -69,7 +81,13 @@ export default function SensorsView({ rooms = [], networkState, isVisitor = fals
           <div className={styles.kpiMeta}>
             <span className={styles.kpiLabel}>{t('sensorsView.fireSmokeSafety')}</span>
             <span className={styles.kpiValue}>
-              {hasSmokeAlert ? t('sensorsView.smokeAlertStatus') : t('sensorsView.allZonesClear')}
+                {smokeSummaryStatus === 'ALERT'
+                  ? t('sensorsView.smokeAlertStatus')
+                  : smokeSummaryStatus === 'CLEAR'
+                    ? t('sensorsView.allZonesClear')
+                    : smokeSummaryStatus === 'PREHEATING'
+                      ? t('common.preheating')
+                      : t('common.noData')}
             </span>
             <span className={styles.kpiSub}>{t('sensorsView.mq2DetectorsSub')}</span>
           </div>
@@ -81,11 +99,9 @@ export default function SensorsView({ rooms = [], networkState, isVisitor = fals
           </div>
           <div className={styles.kpiMeta}>
             <span className={styles.kpiLabel}>{t('sensorsView.telemetryRouting')}</span>
-            <span className={styles.kpiValue}>
-              {networkState?.mode === 'LOCAL' ? t('sensorsView.localLanDirect') : t('sensorsView.cloudPlusLan')}
-            </span>
+            <span className={styles.kpiValue}>{telemetrySource}</span>
             <span className={styles.kpiSub}>
-              {t('sensorsView.updatedTime', { time: networkState?.lastUpdated || '--:--' })}
+              {t('sensorsView.updatedTime', { time: lastTelemetryTime })}
             </span>
           </div>
         </div>
@@ -128,10 +144,11 @@ export default function SensorsView({ rooms = [], networkState, isVisitor = fals
                 </span>
                 <div className={styles.devicePills}>
                   {(room.devices || []).map((dev) => {
-                    const isOn = dev.state === true || dev.state === 'UNLOCKED';
+                    const isOn = hasLiveHardwareState && (dev.state === true || dev.state === 'UNLOCKED');
                     const displayDevName = t(`devices.${dev.id}`) !== `devices.${dev.id}` ? t(`devices.${dev.id}`) : dev.name;
-                    const stateText =
-                      dev.type === 'lock'
+                    const stateText = !hasLiveHardwareState
+                      ? t('common.noData')
+                      : dev.type === 'lock'
                         ? (dev.state === 'UNLOCKED' ? t('common.unlocked') : t('common.locked'))
                         : dev.type === 'ups'
                           ? `${dev.value} ${dev.unit || ''}`.trim()
@@ -144,7 +161,7 @@ export default function SensorsView({ rooms = [], networkState, isVisitor = fals
                         className={`${styles.devicePill} ${isOn ? styles.devicePillOn : ''}`}
                       >
                         <strong>{displayDevName}</strong>
-                        <span className={styles.deviceState}>{stateText}</span>
+                        <span className={`${styles.deviceState} ${!hasLiveHardwareState ? styles.deviceStateUnknown : ''}`}>{stateText}</span>
                       </span>
                     );
                   })}
