@@ -161,7 +161,7 @@ export class NotificationHistoryStore {
         ? raw.title.trim().slice(0, 200)
         : (titleKey || 'SafeHaven Notification'),
       message: typeof raw.message === 'string' && raw.message.trim()
-        ? raw.message.trim().slice(0, 400)
+        ? raw.message.trim().slice(0, 640)
         : (messageKey || ''),
       source: typeof raw.source === 'string' && raw.source.trim()
         ? raw.source.trim().slice(0, 80)

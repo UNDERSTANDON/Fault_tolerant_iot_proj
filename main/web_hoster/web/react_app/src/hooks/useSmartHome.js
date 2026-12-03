@@ -1,5 +1,10 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { INITIAL_ROOMS_DATA, INITIAL_NETWORK_STATE, NETWORK_MODES } from '../data/initialMockData';
+import { getLocalServerConfig, subscribeLocalServerConfig } from '../utils/localServerConfig';
+import {
+  collectAiAnalysisHistoryRecords,
+  collectAiAnalysisNotifications
+} from '../utils/aiAnalysisNotifications';
 
 const TEST_TOPIC = 'demo/esp32-mqtt-connectivity/test';
 const TEST_MESSAGE_STALE_AFTER_MS = 70000;
@@ -116,17 +121,18 @@ function isConnectivityTestPayload(topic, payload) {
 }
 
 export function useSmartHome(isAuthenticated = false) {
-  const localBridgeUrl = import.meta.env.VITE_LAN_BRIDGE_URL || '';
-  const bridgeHttpBase = localBridgeUrl
-    ? (import.meta.env.VITE_LOCAL_SERVER_URL
-      || localBridgeUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:'))
-      .replace(/\/+$/, '')
-    : '';
+  const [localServerConfig, setLocalServerConfig] = useState(() => getLocalServerConfig());
+  const localBridgeUrl = localServerConfig.wsUrl;
+  const bridgeHttpBase = localServerConfig.httpBase;
   const isEmbeddedFirmwareHost = typeof window !== 'undefined'
     && window.location.protocol === 'http:'
     && window.location.port === '';
   const bridgeSecurity = getBridgeSecurityMode(localBridgeUrl);
   const isInsecureRemoteBridge = Boolean(localBridgeUrl && bridgeSecurity.isRemote && !bridgeSecurity.usesTls);
+
+  useEffect(() => subscribeLocalServerConfig((nextConfig) => {
+    setLocalServerConfig(nextConfig);
+  }), []);
   const [rooms, setRooms] = useState(INITIAL_ROOMS_DATA);
   const [networkState, setNetworkState] = useState(INITIAL_NETWORK_STATE);
   const [recentActivity, setRecentActivity] = useState(INITIAL_ACTIVITY_LIST);
@@ -176,7 +182,9 @@ export function useSmartHome(isAuthenticated = false) {
   const bridgeStatusRef = useRef(bridgeState.status);
   const analysisStatusesRef = useRef(null);
   const analysisNoticesRef = useRef(new Set());
+  const storedAnalysisHistoryIdsRef = useRef(new Set());
   const analysisFeedUnavailableRef = useRef(false);
+  const notificationHistoryRef = useRef(notificationHistory);
   const lastHardwareTelemetryAtRef = useRef(0);
   const pendingDeviceUntilRef = useRef({});
   const pendingAckWaitersRef = useRef(new Map());
@@ -190,6 +198,10 @@ export function useSmartHome(isAuthenticated = false) {
     bridgeStatusRef.current = bridgeState.status;
   }, [bridgeState.status]);
 
+  useEffect(() => {
+    notificationHistoryRef.current = notificationHistory;
+  }, [notificationHistory]);
+
   const dismissNotification = useCallback((id) => {
     setNotifications((prev) => prev.filter((item) => item.id !== id));
   }, []);
@@ -202,7 +214,7 @@ export function useSmartHome(isAuthenticated = false) {
       return pruned;
     });
 
-    if (!bridgeHttpBase) return;
+    if (!isAuthenticated || !bridgeHttpBase) return;
     try {
       const response = await fetch(`${bridgeHttpBase}/api/notifications/history`, {
         credentials: 'include',
@@ -237,7 +249,7 @@ export function useSmartHome(isAuthenticated = false) {
     } catch {
       // Keep local 30-day cache when bridge is unreachable
     }
-  }, [bridgeHttpBase]);
+  }, [bridgeHttpBase, isAuthenticated]);
 
   useEffect(() => {
     const initialTimer = setTimeout(() => {
@@ -261,7 +273,8 @@ export function useSmartHome(isAuthenticated = false) {
     params,
     appendLatencyMs,
     source = 'SafeHaven Local-First',
-    skipHistory = false
+    skipHistory = false,
+    durationMs = 4500
   }) => {
     const nowMs = Date.now();
     const newId = customId || `toast-${nowMs}-${Math.random().toString(36).substring(2, 6)}`;
@@ -281,7 +294,7 @@ export function useSmartHome(isAuthenticated = false) {
 
     setTimeout(() => {
       setNotifications((prev) => prev.filter((item) => item.id !== newId));
-    }, 4500);
+    }, durationMs);
 
     if (skipHistory) {
       return;
@@ -346,42 +359,72 @@ export function useSmartHome(isAuthenticated = false) {
     }
   }, [bridgeHttpBase]);
 
+  const persistAiAnalysisHistoryRecords = useCallback((records) => {
+    if (!Array.isArray(records) || records.length === 0) return;
+
+    const nowMs = Date.now();
+    const existingById = new Map(
+      notificationHistoryRef.current.map((item) => [item.id, item])
+    );
+
+    setNotificationHistory((prev) => {
+      const byId = new Map(pruneExpiredHistoryRecords(prev, nowMs).map((item) => [item.id, item]));
+      for (const record of records) {
+        const existing = byId.get(record.id);
+        byId.set(record.id, existing ? { ...record, ...existing } : record);
+      }
+      const merged = pruneExpiredHistoryRecords([...byId.values()], nowMs);
+      saveStoredNotificationHistory(merged);
+      return merged;
+    });
+
+    if (!bridgeHttpBase) return;
+    for (const record of records) {
+      if (existingById.get(record.id)?.syncedToFirebase) {
+        continue;
+      }
+      fetch(`${bridgeHttpBase}/api/notifications/history`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(record)
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!data) return;
+          if (data.status) {
+            setHistoryMeta((prev) => ({
+              ...prev,
+              projectId: data.status.projectId || DEFAULT_FIREBASE_PROJECT_ID,
+              firebaseConnected: Boolean(data.status.firebaseConnected),
+              credentialsPath: data.status.credentialsPath || prev.credentialsPath
+            }));
+          }
+          if (data.notification) {
+            setNotificationHistory((prev) => {
+              const updated = prev.map((item) =>
+                item.id === record.id ? { ...item, ...data.notification } : item
+              );
+              saveStoredNotificationHistory(updated);
+              return updated;
+            });
+          }
+        })
+        .catch(() => {});
+    }
+  }, [bridgeHttpBase]);
+
   useEffect(() => {
     if (!isAuthenticated || !bridgeHttpBase) {
       analysisStatusesRef.current = null;
       analysisNoticesRef.current.clear();
+      storedAnalysisHistoryIdsRef.current.clear();
       analysisFeedUnavailableRef.current = false;
       return undefined;
     }
 
     let active = true;
     let requestPending = false;
-    const showAnalysisNotice = (item) => {
-      const noticeStatus = item.status === 'COMPLETED' ? 'completed' : 'failed';
-      const noticeId = `${item.eventId}:${noticeStatus}`;
-      if (analysisNoticesRef.current.has(noticeId)) return;
-      analysisNoticesRef.current.add(noticeId);
-
-      if (noticeStatus === 'completed') {
-        addNotification({
-          id: `ai-analysis-${noticeId}`,
-          type: item.analysis.assessment === 'review' ? 'warning' : 'info',
-          title: 'Synthetic event AI analysis',
-          message: `${item.analysis.assessment === 'review' ? 'Review: ' : ''}${item.analysis.summary} Recommendation: ${item.analysis.recommendation}`,
-          source: 'Firebase synthetic test analysis',
-          skipHistory: true
-        });
-      } else {
-        addNotification({
-          id: `ai-analysis-${noticeId}`,
-          type: 'warning',
-          title: 'Synthetic event AI analysis failed',
-          message: `The test analysis did not complete (${item.errorCode || 'unknown'}).`,
-          source: 'Firebase synthetic test analysis',
-          skipHistory: true
-        });
-      }
-    };
 
     const fetchAnalysisResponses = async () => {
       if (requestPending) return;
@@ -403,44 +446,26 @@ export function useSmartHome(isAuthenticated = false) {
         if (!active) return;
         analysisFeedUnavailableRef.current = false;
 
-        const analyses = data.analyses.filter((item) =>
-          item
-          && typeof item.eventId === 'string'
-          && ['PROCESSING', 'COMPLETED', 'FAILED'].includes(item.status));
-        if (analysisStatusesRef.current === null) {
-          analysisStatusesRef.current = new Map(
-            analyses.map((item) => [item.eventId, item.status])
-          );
-          const latestCompleted = analyses.find((item) =>
-            item.status === 'COMPLETED'
-            && item.analysis
-            && typeof item.analysis.summary === 'string'
-            && typeof item.analysis.assessment === 'string'
-            && typeof item.analysis.recommendation === 'string');
-          if (latestCompleted) {
-            showAnalysisNotice(latestCompleted);
-          } else {
-            const latestFailed = analyses.find((item) => item.status === 'FAILED');
-            if (latestFailed) showAnalysisNotice(latestFailed);
+        const historyRecords = collectAiAnalysisHistoryRecords(
+          data.analyses,
+          storedAnalysisHistoryIdsRef.current,
+          {
+            projectId: DEFAULT_FIREBASE_PROJECT_ID,
+            retentionMs: NOTIFICATION_RETENTION_MS
           }
-          return;
+        );
+        if (historyRecords.length > 0) {
+          persistAiAnalysisHistoryRecords(historyRecords);
         }
 
-        for (const item of analyses) {
-          const previousStatus = analysisStatusesRef.current.get(item.eventId);
-          analysisStatusesRef.current.set(item.eventId, item.status);
-
-          if (item.status === 'COMPLETED'
-            && previousStatus !== 'COMPLETED'
-            && item.analysis
-            && typeof item.analysis.summary === 'string'
-            && typeof item.analysis.assessment === 'string'
-            && typeof item.analysis.recommendation === 'string') {
-            showAnalysisNotice(item);
-          } else if (item.status === 'FAILED'
-            && previousStatus !== 'FAILED') {
-            showAnalysisNotice(item);
-          }
+        const trackerState = {
+          statuses: analysisStatusesRef.current,
+          shownNotices: analysisNoticesRef.current
+        };
+        const notices = collectAiAnalysisNotifications(data.analyses, trackerState);
+        analysisStatusesRef.current = trackerState.statuses;
+        for (const notice of notices) {
+          addNotification(notice);
         }
       } catch {
         if (!active || analysisFeedUnavailableRef.current) return;
@@ -464,7 +489,7 @@ export function useSmartHome(isAuthenticated = false) {
       active = false;
       clearInterval(timer);
     };
-  }, [addNotification, bridgeHttpBase, isAuthenticated]);
+  }, [addNotification, bridgeHttpBase, isAuthenticated, persistAiAnalysisHistoryRecords]);
 
   const deleteNotificationHistoryItem = useCallback(async (targetId) => {
     if (!targetId) return;

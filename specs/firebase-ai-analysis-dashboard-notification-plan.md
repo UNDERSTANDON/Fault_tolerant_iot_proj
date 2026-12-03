@@ -2,7 +2,7 @@
 
 ## Status
 
-Planning only. Gemini Developer API analysis has returned successful results
+Approved for implementation. Gemini Developer API analysis has returned successful results
 in the dedicated test project, as recorded in
 `firebase-ai-model-smoke-test-plan.md`. The local server's authenticated
 analysis endpoint and dashboard polling/toast path already exist in source.
@@ -15,6 +15,8 @@ After a synthetic test event is analyzed, display its bounded AI response in
 the web dashboard's notification area without requiring an ESP32, exposing
 Firebase credentials, or treating the analysis as a real sensor reading or
 safety determination.
+
+Record the evidence in `.\specs\log_evidence\firebase_ai_delivery`
 
 ## Current implementation findings
 
