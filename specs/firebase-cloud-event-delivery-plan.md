@@ -52,10 +52,11 @@ The physical-device run and document readback are recorded in
 A Firebase Functions v2 Firestore-create trigger is implemented for the
 synthetic-only `testEventNotifications` collection. It validates the existing
 test event envelope and ignores documents that are not marked as synthetic
-ESP32 mock notifications. Valid events are sent to Gemini through Vertex AI
-using the server-side `@google/genai` SDK and the Cloud Functions runtime
-identity. The default model is `gemini-2.5-flash` in `us-central1`; the model
-can be selected with `AI_ANALYSIS_MODEL`.
+ESP32 mock notifications. The source now calls the Gemini Developer API
+through the server-side `@google/genai` SDK. Its API key is bound to this
+function from Firebase Secret Manager as `GEMINI_API_KEY`; it is not placed in
+event data, firmware, browser code, or a checked-in file. The default model is
+`gemini-3.5-flash-lite`, selectable with `AI_ANALYSIS_MODEL`.
 
 The function writes its bounded structured result to a separate
 `testEventAnalyses/{event_id}` document. It records processing/completion
@@ -65,13 +66,17 @@ data and prohibits real-world hazard conclusions or equipment actions. The
 function refuses to call the model unless
 `AI_ANALYSIS_TEST_PROJECT_ID` matches the deployed runtime project.
 
-The handler and validation have local unit tests. No Functions deployment or
-live Vertex AI call has been performed. Before deployment, configure a
-dedicated test Firebase project, enable the Vertex AI API, set the explicit
-test-project parameter, and grant the function runtime identity the required
-Vertex AI permission. This does not enable AI analysis of production events.
-No automatic retention/TTL policy is configured for analysis documents;
-retention remains a test-project decision.
+The prior Vertex AI deployment produced HTTP 404 for
+`gemini-3.5-flash-lite` at the configured `us-central1` endpoint; retain this
+as historical failure evidence. The function was then switched to the Gemini
+Developer API and, as of 2026-12-03, the user reports three successful model
+calls returning responses. The shared Firestore screenshot shows completed
+analysis documents with model `gemini-3.5-flash-lite`. See
+`specs/firebase-ai-model-smoke-test-plan.md` for the hardware-free test
+procedure. Developer API quota/billing is separate from Cloud Blaze billing.
+This does not enable AI analysis of production events. No automatic
+retention/TTL policy is configured for analysis documents; retention remains
+a test-project decision.
 
 An initial broker check incorrectly treated a successful QoS 1 SUBACK as
 proof that a write-only identity could read messages. The active broker may
@@ -194,9 +199,10 @@ rules separately, then use an approved server-side identity for delivery.
 6. Firebase status and queue depth are reported separately from local Wi-Fi,
    MQTT broker, ESP32, and dashboard state.
 7. A Firebase Functions v2 trigger analyzes only validated synthetic documents
-   in `testEventNotifications` through Vertex AI Gemini. It writes advisory
-   output to `testEventAnalyses`; it cannot issue device commands or establish
-   real sensor/hazard conditions.
+   in `testEventNotifications` through the Gemini Developer API. Its API key is
+   provided only through a function-bound Secret Manager secret. It writes
+   advisory output to `testEventAnalyses`; it cannot issue device commands or
+   establish real sensor/hazard conditions.
 
 Firebase must not be used as the authorization boundary for local device
 control. The local MQTT broker and local controller remain authoritative for
@@ -283,8 +289,9 @@ local operation.
      `testEventNotifications/{eventId}`.
    - Validate the exact synthetic event schema and source markers before
      sending any event text to the model.
-   - Use Vertex AI Gemini with the function runtime identity; do not put model
-     credentials in the event, firmware, or browser.
+   - Use the Gemini Developer API with a function-bound
+     `GEMINI_API_KEY` secret; do not put model credentials in the event,
+     firmware, browser, or source.
    - Require `AI_ANALYSIS_TEST_PROJECT_ID` to match the runtime Firebase
      project, and write results to the separate `testEventAnalyses` collection.
    - Bound output fields, provider retries, concurrency, and generated tokens.

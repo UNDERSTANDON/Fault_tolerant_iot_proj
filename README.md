@@ -348,10 +348,11 @@ credentials are included in this repository.
 The Firebase Functions code includes a Firestore `onDocumentCreated` trigger
 for `testEventNotifications/{eventId}` only. It accepts only the versioned
 `esp32_mock` synthetic envelope and writes its bounded result to the separate
-`testEventAnalyses/{eventId}` collection. It calls Gemini through Vertex AI
-using the Cloud Function runtime identity; there is no API key or service
-account credential in the event or client. Model output is advisory test
-analysis only, not a sensor reading, hazard determination, or device command.
+`testEventAnalyses/{eventId}` collection. It calls the Gemini Developer API
+using an API key bound from Firebase Secret Manager to this function only. The
+key is not in source, event payloads, firmware, or browser code. Model output
+is advisory test analysis only, not a sensor reading, hazard determination, or
+device command.
 
 Run the local handler tests with:
 
@@ -359,23 +360,31 @@ Run the local handler tests with:
 npm --prefix functions test
 ```
 
-For a cloud deployment, use a dedicated test Firebase project with Firestore,
-Cloud Functions, and Vertex AI enabled. Grant the function runtime service
-identity the Vertex AI User role (`roles/aiplatform.user`). Set
-`AI_ANALYSIS_TEST_PROJECT_ID` to exactly that project's ID when prompted by
-Firebase CLI; the function refuses model calls if the runtime project differs.
-`AI_ANALYSIS_MODEL` defaults to `gemini-2.5-flash`. Deploy only to the
-confirmed test project:
+For a cloud deployment, use a dedicated test Firebase project with Firestore
+and Cloud Functions enabled. Create a Gemini API key in Google AI Studio, then
+store it as a Firebase Functions secret. The CLI prompts for the value; enter
+it in the terminal and do not paste it into source code, `.env` files, or chat. Here is an example for the bash:
 
 ```powershell
-firebase deploy --only functions:analyzeSyntheticNotification --project <test-project-id>
+firebase functions:secrets:set GEMINI_API_KEY --project testprojectesp32s3forfirebase
 ```
 
-The trigger is not deployed by this change, and no live model request has been
-made. Provider retries stop after five attempts per event to bound repeated
-calls; review Vertex AI pricing and quota before enabling it in a cloud test
-project. Analysis documents have no automatic TTL and must be retained or
-cleaned up according to the test project's data policy.
+Set `AI_ANALYSIS_TEST_PROJECT_ID` to exactly the test project's ID in its
+project-specific Functions parameter file; the function refuses model calls
+if the runtime project differs. `AI_ANALYSIS_MODEL` defaults to
+`gemini-3.5-flash-lite`; select a model supported by the Gemini Developer API.
+The Developer API has its own quotas and billing, separate from Google Cloud
+Blaze billing. Deploy only to the confirmed test project:
+
+```powershell
+firebase deploy --only functions:analyzeSyntheticNotification --project testprojectesp32s3forfirebase
+```
+
+The deployed test function must be redeployed after setting the secret to use
+this provider. Provider retries stop after five attempts per event to bound
+repeated calls; review Gemini Developer API pricing and quota before testing.
+Analysis documents have no automatic TTL and must be retained or cleaned up
+according to the test project's data policy.
 
 ### 30-minute LAN stability test
 
