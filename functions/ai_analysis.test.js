@@ -3,7 +3,7 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const {
-  ANALYSIS_COLLECTION,
+  EVENT_ANALYSIS_COLLECTION,
   MAX_ANALYSIS_ATTEMPTS,
   buildAnalysisPrompt,
   createAnalysisHandler,
@@ -40,14 +40,17 @@ function makeEvent(overrides = {}) {
 /**
  * Creates a minimal transactional Firestore fake for handler tests.
  * @param {Object=} initialRecords Existing analysis records.
+ * @param {string=} expectedCollection Expected Firestore collection name.
  * @return {Object} Fake Firestore client and record map.
  */
-function makeFirestore(initialRecords = {}) {
+function makeFirestore(
+    initialRecords = {},
+    expectedCollection = EVENT_ANALYSIS_COLLECTION) {
   const records = new Map(Object.entries(initialRecords));
   const clone = (value) => JSON.parse(JSON.stringify(value));
   const firestore = {
     collection(name) {
-      assert.equal(name, ANALYSIS_COLLECTION);
+      assert.equal(name, expectedCollection);
       return {
         doc(id) {
           return {id};
@@ -293,9 +296,9 @@ test("validates warning/error toasts and hw/crit hazard notifications", () => {
   /cannot re-trigger/);
 });
 
-test("hazard handler analyzes hw/crit events and skips ai-analysis IDs",
+test("hazard handler analyzes hw/crit events into eventAnalyses",
     async () => {
-      const {firestore, records} = makeFirestore();
+      const {firestore, records} = makeFirestore({}, EVENT_ANALYSIS_COLLECTION);
       let calls = 0;
       const handler = createHazardAnalysisHandler({
         firestore,

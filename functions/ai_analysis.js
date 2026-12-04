@@ -5,6 +5,7 @@ const crypto = require("node:crypto");
 const TEST_EVENT_COLLECTION = "testEventNotifications";
 const NOTIFICATION_HISTORY_COLLECTION = "notificationHistory";
 const ANALYSIS_COLLECTION = "testEventAnalyses";
+const EVENT_ANALYSIS_COLLECTION = "eventAnalyses";
 const MAX_ANALYSIS_ATTEMPTS = 5;
 const CLAIM_LEASE_MS = 120000;
 const EVENT_ID_PATTERN = /^[0-9a-f]{12}-[0-9a-f]{16}-[1-9][0-9]{0,9}$/i;
@@ -317,7 +318,7 @@ function createAnalysisHandler({
       return;
     }
 
-    const analysisRef = firestore.collection(ANALYSIS_COLLECTION)
+    const analysisRef = firestore.collection(EVENT_ANALYSIS_COLLECTION)
         .doc(documentId);
     const claimToken = createToken();
     const claim = await firestore.runTransaction(async (transaction) => {
@@ -479,7 +480,7 @@ function createHazardAnalysisHandler({
       return;
     }
 
-    const analysisRef = firestore.collection(ANALYSIS_COLLECTION)
+    const analysisRef = firestore.collection(EVENT_ANALYSIS_COLLECTION)
         .doc(documentId);
     const claimToken = createToken();
     const claim = await firestore.runTransaction(async (transaction) => {
@@ -603,6 +604,7 @@ function createHazardAnalysisHandler({
 
 module.exports = {
   ANALYSIS_COLLECTION,
+  EVENT_ANALYSIS_COLLECTION,
   HAZARD_EVENT_ID_PATTERN,
   MAX_ANALYSIS_ATTEMPTS,
   NOTIFICATION_HISTORY_COLLECTION,
