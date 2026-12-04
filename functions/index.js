@@ -8,9 +8,11 @@ const {defineSecret, defineString} = require("firebase-functions/params");
 const {onDocumentCreated} = require("firebase-functions/v2/firestore");
 const logger = require("firebase-functions/logger");
 const {
+  NOTIFICATION_HISTORY_COLLECTION,
   TEST_EVENT_COLLECTION,
   buildAnalysisPrompt,
   createAnalysisHandler,
+  createHazardAnalysisHandler,
   isAuthorizedTestProject,
   parseAnalysisResponse,
 } = require("./ai_analysis");
@@ -78,20 +80,28 @@ const analyzeSyntheticNotification = createAnalysisHandler({
   logger,
 });
 
+const analyzeHazardNotificationHandler = createHazardAnalysisHandler({
+  firestore,
+  generateAnalysis: generateEventAnalysis,
+  logger,
+});
+
 /**
  * Prevents calls unless the runtime matches the approved test project.
- * @param {Object} cloudEvent Firestore creation event.
- * @return {Promise<void>} Completion of the analysis handler.
+ * @param {Function} handler Analysis handler to invoke.
+ * @return {Function} Guarded Firestore cloud event handler.
  */
-async function analyzeOnlyInConfiguredTestProject(cloudEvent) {
-  const runtimeProject = process.env.GCLOUD_PROJECT ||
-    process.env.GOOGLE_CLOUD_PROJECT;
-  const configuredTestProject = analysisTestProject.value();
-  if (!isAuthorizedTestProject(runtimeProject, configuredTestProject)) {
-    logger.error("Refusing AI analysis outside the configured test project.");
-    return;
-  }
-  return analyzeSyntheticNotification(cloudEvent);
+function guardConfiguredTestProject(handler) {
+  return async (cloudEvent) => {
+    const runtimeProject = process.env.GCLOUD_PROJECT ||
+      process.env.GOOGLE_CLOUD_PROJECT;
+    const configuredTestProject = analysisTestProject.value();
+    if (!isAuthorizedTestProject(runtimeProject, configuredTestProject)) {
+      logger.error("Refusing AI analysis outside the configured test project.");
+      return;
+    }
+    return handler(cloudEvent);
+  };
 }
 
 exports.analyzeSyntheticNotification = onDocumentCreated({
@@ -103,5 +113,16 @@ exports.analyzeSyntheticNotification = onDocumentCreated({
   maxInstances: 2,
   concurrency: 1,
   retry: true,
-}, analyzeOnlyInConfiguredTestProject);
+}, guardConfiguredTestProject(analyzeSyntheticNotification));
+
+exports.analyzeHazardNotification = onDocumentCreated({
+  document: `${NOTIFICATION_HISTORY_COLLECTION}/{notificationId}`,
+  region: "us-central1",
+  secrets: [geminiApiKey],
+  memory: "256MiB",
+  timeoutSeconds: 120,
+  maxInstances: 2,
+  concurrency: 1,
+  retry: true,
+}, guardConfiguredTestProject(analyzeHazardNotificationHandler));
 

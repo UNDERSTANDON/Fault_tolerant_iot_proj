@@ -242,3 +242,44 @@ test('collectAiAnalysisHistoryRecords maps all COMPLETED/FAILED analyses to haza
   ], storedIds, { now: 60000 });
   assert.deepEqual(secondPass, []);
 });
+
+test('formats hw (warning) and crit (critical) hazard AI analyses with non-looping ai-analysis IDs', () => {
+  const storedIds = new Set();
+  const records = collectAiAnalysisHistoryRecords([
+    {
+      eventId: 'hw-mq2-alert-1700000000',
+      status: 'COMPLETED',
+      attempt: 1,
+      errorCode: null,
+      updatedAtMs: 50000,
+      analysis: {
+        summary: 'MQ-2 warning level detected.',
+        assessment: 'informational',
+        recommendation: 'Inspect sensor area.'
+      }
+    },
+    {
+      eventId: 'crit-mq2-smoke-42',
+      status: 'COMPLETED',
+      attempt: 1,
+      errorCode: null,
+      updatedAtMs: 51000,
+      analysis: {
+        summary: 'Critical smoke alert detected.',
+        assessment: 'review',
+        recommendation: 'Review hazard alert immediately.'
+      }
+    }
+  ], storedIds);
+
+  assert.equal(records.length, 2);
+  assert.equal(records[0].id, 'ai-analysis-hw-mq2-alert-1700000000-completed');
+  assert.equal(records[0].title, 'Hazard warning AI analysis');
+  assert.equal(records[0].category, 'hazard');
+  assert.equal(records[0].source, 'Firebase hazard AI analysis');
+
+  assert.equal(records[1].id, 'ai-analysis-crit-mq2-smoke-42-completed');
+  assert.equal(records[1].title, 'Critical hazard AI analysis');
+  assert.equal(records[1].category, 'hazard');
+  assert.equal(records[1].type, 'warning');
+});

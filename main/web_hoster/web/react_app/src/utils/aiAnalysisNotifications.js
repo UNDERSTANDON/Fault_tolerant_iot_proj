@@ -13,12 +13,54 @@ export function isValidCompletedAnalysisItem(item) {
 
 export function getAiAnalysisRecordId(item) {
   const noticeStatus = item.status === 'COMPLETED' ? 'completed' : 'failed';
-  return `ai-analysis-${item.eventId}-${noticeStatus}`;
+  const safeEventId = String(item.eventId || '').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 72);
+  return `ai-analysis-${safeEventId}-${noticeStatus}`;
+}
+
+function getEventKind(eventId) {
+  const lower = String(eventId || '').toLowerCase();
+  if (/^crit(?:[-_]|[0-9])/.test(lower)) return 'hazard-critical';
+  if (/^hw(?:[-_]|[0-9])/.test(lower)) return 'hazard-warning';
+  return 'synthetic';
 }
 
 export function buildAiAnalysisNotice(item) {
   const noticeStatus = item.status === 'COMPLETED' ? 'completed' : 'failed';
   const recordId = getAiAnalysisRecordId(item);
+  const eventKind = getEventKind(item.eventId);
+
+  if (eventKind === 'hazard-critical' || eventKind === 'hazard-warning') {
+    const isCritical = eventKind === 'hazard-critical';
+    if (noticeStatus === 'completed') {
+      return {
+        noticeId: recordId,
+        notification: {
+          id: recordId,
+          type: isCritical || item.analysis.assessment === 'review' ? 'warning' : 'info',
+          category: 'hazard',
+          title: isCritical ? 'Critical hazard AI analysis' : 'Hazard warning AI analysis',
+          message: `${item.analysis.assessment === 'review' ? 'Review — ' : ''}${item.analysis.summary} Recommendation: ${item.analysis.recommendation}`,
+          source: 'Firebase hazard AI analysis',
+          skipHistory: true,
+          durationMs: 8000
+        }
+      };
+    }
+
+    return {
+      noticeId: recordId,
+      notification: {
+        id: recordId,
+        type: 'warning',
+        category: 'hazard',
+        title: isCritical ? 'Critical hazard AI analysis failed' : 'Hazard warning AI analysis failed',
+        message: `Hazard AI analysis did not complete (${item.errorCode || 'unknown'}).`,
+        source: 'Firebase hazard AI analysis',
+        skipHistory: true,
+        durationMs: 8000
+      }
+    };
+  }
 
   if (noticeStatus === 'completed') {
     return {
