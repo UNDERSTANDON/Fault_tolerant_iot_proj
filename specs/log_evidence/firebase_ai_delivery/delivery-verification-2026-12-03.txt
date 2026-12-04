@@ -1,0 +1,56 @@
+Firebase AI Analysis Delivery to Web Notifications
+Date: 2026-12-03
+Test project: testprojectesp32s3forfirebase (dedicated test project only; no production data used)
+Configured model label: gemini-3.5-flash-lite (from functions/.env.testprojectesp32s3forfirebase; unchanged)
+Hosting mode verified: Local static-host simulation serving built embedded assets (main/web_hoster/web/index.html, app.js, style.css) on http://localhost:4173 paired with authenticated local_server on http://localhost:8081.
+
+1. Delivery Destination and Audience
+- Destination: Transient dashboard toast notification (`Notification` component, auto-dismissed, `skipHistory: true`).
+- Audience: Any authenticated local-server session role (`admin` and `visitor`); unauthenticated requests receive HTTP 401.
+- Synthetic labeling: Completed notices display title "Synthetic event AI analysis" with message prefixed "Synthetic test only:"; failed notices display "Synthetic event AI analysis failed". AI output is excluded from persistent notification history (`NotificationHistoryView` / `localStorage` / `/api/notifications/history`).
+
+2. Embedded Production Build Endpoint Discovery
+- `main/web_hoster/web/react_app/vite.config.js` sets both `import.meta.env.VITE_LAN_BRIDGE_URL` and `import.meta.env.VITE_LOCAL_SERVER_URL` to `""` during production builds (`vite build`) so no local `.env` hotspot IP or host address is baked into `main/web_hoster/web/app.js`.
+- Added runtime endpoint discovery in `main/web_hoster/web/react_app/src/utils/localServerConfig.js` (used by `useAuth.js`, `useSmartHome.js`, and `AuthModal.jsx`):
+  1. Validated runtime override in `localStorage` (`safehaven_local_server_url_v1`), configurable via the Auth modal's Local server setting. Enforces `https://` for all non-loopback hosts, allows `http://` only for loopback (`localhost`, `127.0.0.1`, `::1`), and rejects embedded credentials or non-HTTP(S) schemes.
+  2. Optional host-provided `window.__SAFEHAVEN_CONFIG__.localServerUrl` (same validation).
+  3. Dev-only Vite env vars (stripped to `""` in production builds).
+  4. Same-host runtime discovery (`https://<host>:8081` on HTTPS origins; `http://<loopback>:8081` on loopback HTTP origins; unconfigured `""` on non-loopback HTTP origins such as an ESP32 AP until a user sets an `https://` endpoint).
+- Preserved TLS requirements, `BRIDGE_ALLOWED_ORIGINS` CORS enforcement, and `HttpOnly; SameSite=Lax` (plus `Secure` over HTTPS) session cookies.
+- Bundle inspection of `main/web_hoster/web/app.js` (576.15 kB / 166.14 kB gzip):
+  - `/api/notifications/ai-analysis` present: True (not tree-shaken)
+  - `Synthetic event AI analysis` present: True
+  - `safehaven_local_server_url_v1` present: True
+  - Local hotspot IP (`192.168.137.1`) present: False
+  - Firebase API key / `AIza` / `PRIVATE KEY` present: False
+
+3. Authenticated Server Feed Verification (`GET /api/notifications/ai-analysis`)
+- Updated `local_server/firebase_test_analysis.mjs` (`listTestEventAnalyses`) to query Firestore with `.orderBy('updated_at', 'desc').limit(50)` so collections larger than 50 documents select the newest 50 across the collection before sorting newest-first.
+- Untimestamped records (or records with only `analyzed_at`) are included via a bounded fallback read only when fewer than 50 timestamped records exist, and are ordered after timestamped records with `updatedAtMs: null` when no timestamp is present.
+- Live test-project verification against `testprojectesp32s3forfirebase`:
+  - Unauthenticated `GET /api/notifications/ai-analysis`: HTTP 401
+  - Authenticated admin `GET /api/notifications/ai-analysis`: HTTP 200
+  - Authenticated visitor `GET /api/notifications/ai-analysis`: HTTP 200
+  - Disabled/unavailable feed behavior: HTTP 503 (verified by `local_server/session_auth.test.mjs`)
+  - Existing completed event IDs returned newest-first before fresh event creation:
+    - `aabbccddeeff-0f60e7b27f836165-1` (COMPLETED, attempt 1)
+    - `aabbccddeeff-69013120ba22e8a6-1` (COMPLETED, attempt 1)
+    - `aabbccddeeff-5105fef869ea6ac8-1` (COMPLETED, attempt 1)
+  - Fresh synthetic test event created via `local_server/DONOTCOMMIT_TESTONLY/push_doc_locally.js --write --severity warning`:
+    - Event ID: `aabbccddeeff-61452be38cf4ac72-1`
+    - Observed in `GET /api/notifications/ai-analysis` at index 0 (newest-first) with status `COMPLETED`, `attempt: 1`, `errorCode: null`, and bounded `analysis` (`summary`, `assessment: "review"`, `recommendation`).
+  - Field sanitization check: only `eventId`, `status`, `attempt`, `errorCode`, `updatedAtMs`, and `analysis.{summary,assessment,recommendation}` (for `COMPLETED`) were returned. No `claim_token`, `model`, raw provider error, or credential fields appeared.
+  - Persistent notification history check (`GET /api/notifications/history`): 0 AI analysis entries present.
+  - Post-logout check (`POST /api/auth/logout` followed by `GET /api/notifications/ai-analysis`): HTTP 401.
+
+4. Automated Test Results
+- `local_server`: `npm test` -> 24/24 passed (including newest-50 selection over 65-document collection, untimestamped ordering, field sanitization, auth/RBAC/CORS/session expiry/HTTPS cookies, and no-shared-token check against built `app.js`).
+- React dashboard utils: `node --test main/web_hoster/web/react_app/src/utils/aiAnalysisDelivery.test.mjs` -> 3/3 passed:
+  - Runtime URL validation & HTTPS enforcement
+  - Same-host and ESP32-HTTP runtime endpoint discovery
+  - Initial latest-completed toast once, `PROCESSING` not shown as completed, `PROCESSING -> COMPLETED` surfaced once without refresh, `FAILED` bounded notice, repeated-poll deduplication, and `skipHistory: true` on all AI notices.
+
+5. Remaining Boundaries and Unresolved Limits
+- Test-only data scope: Only synthetic events in `testprojectesp32s3forfirebase` (`testEventNotifications` / `testEventAnalyses`) are used. Production Firebase data, physical sensor interpretation, and device control actions remain out of scope.
+- No ESP32 hardware verification: ESP32 hardware is currently with collaborators. Static asset hosting was verified using a local loopback static-host simulation (`http://localhost:4173`), not on an ESP32-S3 device.
+- Interactive Chrome UI pass blocked in this environment: Chrome DevTools remote debugging (`DevToolsActivePort`) was unavailable on this machine, so interactive Chrome toast rendering was not visually captured; end-to-end HTTP/cookie/polling delivery against the built static assets and live `testprojectesp32s3forfirebase` feed plus unit tests of the extracted notification state machine (`aiAnalysisNotifications.js`) were verified instead.

@@ -5,9 +5,27 @@ const EVENT_ID_PATTERN = /^[0-9a-f]{12}-[0-9a-f]{16}-[1-9][0-9]{0,9}$/i;
 const ANALYSIS_FIELDS = ['summary', 'assessment', 'recommendation'];
 
 function timestampToMillis(value) {
-  if (value instanceof Date) return value.getTime();
-  if (value && typeof value.toMillis === 'function') return value.toMillis();
+  if (value instanceof Date) {
+    const ms = value.getTime();
+    return Number.isFinite(ms) ? ms : null;
+  }
+  if (value && typeof value.toMillis === 'function') {
+    const ms = value.toMillis();
+    return Number.isFinite(ms) ? ms : null;
+  }
   return null;
+}
+
+function compareAnalysesNewestFirst(left, right) {
+  const leftHasTime = left.updatedAtMs !== null;
+  const rightHasTime = right.updatedAtMs !== null;
+  if (leftHasTime !== rightHasTime) {
+    return rightHasTime ? 1 : -1;
+  }
+  if (leftHasTime && rightHasTime && right.updatedAtMs !== left.updatedAtMs) {
+    return right.updatedAtMs - left.updatedAtMs;
+  }
+  return right.eventId.localeCompare(left.eventId);
 }
 
 function normalizeAnalysis(documentId, raw) {
@@ -66,16 +84,34 @@ export async function listTestEventAnalyses(firestore) {
     throw new TypeError('A Firestore client is required.');
   }
 
-  const snapshot = await firestore
-    .collection(TEST_EVENT_ANALYSIS_COLLECTION)
+  const collection = firestore.collection(TEST_EVENT_ANALYSIS_COLLECTION);
+  const orderedSnapshot = await collection
+    .orderBy('updated_at', 'desc')
     .limit(MAX_TEST_EVENT_ANALYSES)
     .get();
-  return snapshot.docs
-    .map((document) => normalizeAnalysis(document.id, document.data()))
-    .filter(Boolean)
-    .sort((left, right) => {
-      const leftTime = left.updatedAtMs ?? 0;
-      const rightTime = right.updatedAtMs ?? 0;
-      return rightTime - leftTime || right.eventId.localeCompare(left.eventId);
-    });
+
+  const byEventId = new Map();
+  for (const document of orderedSnapshot.docs) {
+    const normalized = normalizeAnalysis(document.id, document.data());
+    if (normalized) {
+      byEventId.set(normalized.eventId, normalized);
+    }
+  }
+
+  if (byEventId.size < MAX_TEST_EVENT_ANALYSES) {
+    const fallbackSnapshot = await collection
+      .limit(MAX_TEST_EVENT_ANALYSES)
+      .get();
+    for (const document of fallbackSnapshot.docs) {
+      if (byEventId.has(document.id)) continue;
+      const normalized = normalizeAnalysis(document.id, document.data());
+      if (normalized) {
+        byEventId.set(normalized.eventId, normalized);
+      }
+    }
+  }
+
+  return [...byEventId.values()]
+    .sort(compareAnalysesNewestFirst)
+    .slice(0, MAX_TEST_EVENT_ANALYSES);
 }

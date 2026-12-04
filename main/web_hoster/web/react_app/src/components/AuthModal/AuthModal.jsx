@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
-import { Eye, EyeOff, AlertCircle, ArrowRight, ShieldCheck, Sun, Moon, Globe } from 'lucide-react';
+import { Eye, EyeOff, AlertCircle, ArrowRight, ShieldCheck, Sun, Moon, Globe, Server } from 'lucide-react';
 import Logo from '../Logo/Logo';
 import { useScrollLock } from '../../hooks/useScrollLock';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { getLocalServerConfig, setLocalServerUrlOverride } from '../../utils/localServerConfig';
 import styles from './AuthModal.module.css';
 
 export default function AuthModal({ authError, needsBootstrap, onSignIn, onClearError }) {
@@ -10,6 +11,10 @@ export default function AuthModal({ authError, needsBootstrap, onSignIn, onClear
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [showServerConfig, setShowServerConfig] = useState(false);
+  const [serverConfig, setServerConfig] = useState(() => getLocalServerConfig());
+  const [serverUrlInput, setServerUrlInput] = useState(() => getLocalServerConfig().httpBase);
+  const [serverUrlError, setServerUrlError] = useState('');
 
   const dialogRef = useRef(null);
   const usernameInputRef = useRef(null);
@@ -62,6 +67,18 @@ export default function AuthModal({ authError, needsBootstrap, onSignIn, onClear
   const handleSubmit = (e) => {
     e.preventDefault();
     onSignIn(username, password);
+  };
+
+  const handleSaveServerUrl = () => {
+    const result = setLocalServerUrlOverride(serverUrlInput);
+    if (!result.ok) {
+      setServerUrlError(result.error);
+      return;
+    }
+    setServerUrlError('');
+    setServerConfig(result.config);
+    setServerUrlInput(result.config.httpBase);
+    setShowServerConfig(false);
   };
 
   const handleFillAccount = (targetUser, targetPass) => {
@@ -219,6 +236,59 @@ export default function AuthModal({ authError, needsBootstrap, onSignIn, onClear
                 ? t('auth.bootstrapNotice')
                 : t('auth.signInNotice')}
             </span>
+          </div>
+
+          <div style={{ marginTop: '8px', borderTop: '1px solid var(--border-color)', paddingTop: '8px' }}>
+            <button
+              type="button"
+              onClick={() => setShowServerConfig((prev) => !prev)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                background: 'transparent',
+                border: 'none',
+                padding: 0,
+                color: 'var(--text-secondary)',
+                fontSize: '0.72rem',
+                cursor: 'pointer'
+              }}
+            >
+              <Server size={13} />
+              <span>
+                Local server: {serverConfig.httpBase || 'not configured'} ({serverConfig.source})
+              </span>
+            </button>
+            {showServerConfig && (
+              <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <input
+                    id="auth-local-server-url"
+                    type="url"
+                    className={styles.input}
+                    placeholder="https://<lan-host>:8081"
+                    value={serverUrlInput}
+                    onChange={(e) => {
+                      setServerUrlInput(e.target.value);
+                      if (serverUrlError) setServerUrlError('');
+                    }}
+                    style={{ fontSize: '0.75rem', padding: '6px 8px' }}
+                  />
+                  <button
+                    type="button"
+                    className={styles.quickRoleBtn}
+                    onClick={handleSaveServerUrl}
+                  >
+                    Save
+                  </button>
+                </div>
+                {serverUrlError && (
+                  <span style={{ color: 'var(--accent-danger, #dc2626)', fontSize: '0.72rem' }} role="alert">
+                    {serverUrlError}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

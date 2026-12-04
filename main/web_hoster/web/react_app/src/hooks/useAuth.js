@@ -1,10 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-
-const API_BASE = import.meta.env.VITE_LOCAL_SERVER_URL
-  || (import.meta.env.VITE_LAN_BRIDGE_URL || '')
-    .replace(/^wss:/, 'https:')
-    .replace(/^ws:/, 'http:')
-  || 'http://localhost:8081';
+import { getLocalServerConfig, subscribeLocalServerConfig } from '../utils/localServerConfig';
 
 const USERNAME_REGEX = /^[a-zA-Z0-9_]{3,20}$/;
 const LOCAL_USERS_KEY = 'safehaven_users_v1';
@@ -104,8 +99,11 @@ function saveLocalSession(user) {
   }
 }
 
-async function requestJson(path, options = {}) {
-  const response = await fetch(`${API_BASE}${path}`, {
+async function requestJson(path, options = {}, apiBase = getLocalServerConfig().httpBase) {
+  if (!apiBase) {
+    throw new Error('Local server endpoint is not configured.');
+  }
+  const response = await fetch(`${apiBase}${path}`, {
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
@@ -136,9 +134,14 @@ export function useAuth() {
   const [users, setUsers] = useState([]);
   const [usersError, setUsersError] = useState('');
   const [isLoadingUsers, setIsLoadingUsers] = useState(false);
+  const [localServerBase, setLocalServerBase] = useState(() => getLocalServerConfig().httpBase);
 
   const useLocalVaultRef = useRef(false);
   const broadcastRef = useRef(null);
+
+  useEffect(() => subscribeLocalServerConfig((nextConfig) => {
+    setLocalServerBase(nextConfig.httpBase);
+  }), []);
 
   const broadcastAuthEvent = useCallback((type, payload = {}) => {
     try {
@@ -219,8 +222,9 @@ export function useAuth() {
 
   useEffect(() => {
     let active = true;
+    setIsCheckingSession(true);
 
-    requestJson('/api/auth/session')
+    requestJson('/api/auth/session', {}, localServerBase)
       .then(async (data) => {
         if (!active) return;
         useLocalVaultRef.current = false;
@@ -251,7 +255,7 @@ export function useAuth() {
     return () => {
       active = false;
     };
-  }, [loadSettings]);
+  }, [loadSettings, localServerBase]);
 
   const loadUsers = useCallback(async () => {
     setIsLoadingUsers(true);
