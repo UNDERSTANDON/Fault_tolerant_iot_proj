@@ -2,7 +2,7 @@ export const TEST_EVENT_ANALYSIS_COLLECTION = 'testEventAnalyses';
 export const MAX_TEST_EVENT_ANALYSES = 50;
 
 const SYNTHETIC_EVENT_ID_PATTERN = /^[0-9a-f]{12}-[0-9a-f]{16}-[1-9][0-9]{0,9}$/i;
-const HAZARD_EVENT_ID_PATTERN = /^(hw|crit)(?:[-_][a-z0-9_-]{1,60}|[0-9][a-z0-9_-]{0,59})$/i;
+const HAZARD_EVENT_ID_PATTERN = /^(hw|crit|toast|notif)(?:[-_][a-z0-9_-]{1,60}|[0-9][a-z0-9_-]{0,59})$/i;
 const ANALYSIS_FIELDS = ['summary', 'assessment', 'recommendation'];
 
 function isSupportedEventId(documentId) {

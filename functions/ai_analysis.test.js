@@ -229,9 +229,10 @@ test("records provider failures and stops at the attempt limit", async () => {
       "attempt-limit");
 });
 
-test("validates hw (warning) and crit (critical) hazard notifications", () => {
+test("validates warning/error toasts and hw/crit hazard notifications", () => {
   const warning = validateHazardNotification("hw-mq2-alert-1700000000", {
     category: "hazard",
+    type: "warning",
     title: "MQ-2 Smoke Warning",
     message: "MQ-2 reading elevated.",
     source: "ESP32-S3 Live (MQ-2)",
@@ -242,6 +243,7 @@ test("validates hw (warning) and crit (critical) hazard notifications", () => {
 
   const critical = validateHazardNotification("crit-abc123-1", {
     category: "hazard",
+    type: "error",
     title: "CRITICAL HAZARD: Smoke Detected (MQ-2)",
     message: "Live MQ-2 reading exceeded threshold.",
     source: "ESP32-S3 Live (MQ-2)",
@@ -249,17 +251,45 @@ test("validates hw (warning) and crit (critical) hazard notifications", () => {
   });
   assert.equal(critical.severity, "critical");
 
+  const toastError = validateHazardNotification("toast-1700000002-ab12", {
+    category: "hazard",
+    type: "error",
+    title: "CRITICAL HAZARD: Smoke Detected (MQ-2)",
+    message: "Live MQ-2 ADC reading on GPIO1 exceeded threshold.",
+    source: "SafeHaven Local-First",
+    createdAtMs: 1700000002,
+  });
+  assert.equal(toastError.severity, "critical");
+
+  const toastWarning = validateHazardNotification("toast-1700000003-cd34", {
+    category: "network",
+    type: "warning",
+    title: "LOCAL FALLBACK ACTIVE",
+    message: "Switched to Local LAN.",
+    source: "SafeHaven Local-First",
+    createdAtMs: 1700000003,
+  });
+  assert.equal(toastWarning.severity, "warning");
+
   assert.throws(() => validateHazardNotification(
-      "ai-analysis-hw-mq2-alert-1700000000-completed",
-      {category: "hazard", title: "AI", message: "AI"}),
-  /hw or crit prefix/);
+      "ai-analysis-toast-1700000002-ab12-completed",
+      {category: "hazard", type: "warning", title: "AI", message: "AI"}),
+  /not eligible/);
+  assert.throws(() => validateHazardNotification(
+      "toast-1700000004-ef56",
+      {category: "device", type: "success", title: "Light", message: "On"}),
+  /not warning or error/);
+  assert.throws(() => validateHazardNotification(
+      "toast-1700000005-gh78",
+      {category: "system", type: "info", title: "Theme", message: "Dark"}),
+  /not warning or error/);
   assert.throws(() => validateHazardNotification(
       "hw-mq2-alert-1700000000",
-      {category: "device", title: "Light", message: "On"}),
-  /hazard category/);
-  assert.throws(() => validateHazardNotification(
-      "hw-mq2-alert-1700000000",
-      {category: "hazard", source: "Firebase hazard AI analysis"}),
+      {
+        category: "hazard",
+        type: "warning",
+        source: "Firebase hazard AI analysis",
+      }),
   /cannot re-trigger/);
 });
 

@@ -269,10 +269,22 @@ test('formats hw (warning) and crit (critical) hazard AI analyses with non-loopi
         assessment: 'review',
         recommendation: 'Review hazard alert immediately.'
       }
+    },
+    {
+      eventId: 'toast-1700000002-ab12',
+      status: 'COMPLETED',
+      attempt: 1,
+      errorCode: null,
+      updatedAtMs: 52000,
+      analysis: {
+        summary: 'Test lab smoke alarm triggered.',
+        assessment: 'review',
+        recommendation: 'Verify alarm handling.'
+      }
     }
   ], storedIds);
 
-  assert.equal(records.length, 2);
+  assert.equal(records.length, 3);
   assert.equal(records[0].id, 'ai-analysis-hw-mq2-alert-1700000000-completed');
   assert.equal(records[0].title, 'Hazard warning AI analysis');
   assert.equal(records[0].category, 'hazard');
@@ -282,4 +294,9 @@ test('formats hw (warning) and crit (critical) hazard AI analyses with non-loopi
   assert.equal(records[1].title, 'Critical hazard AI analysis');
   assert.equal(records[1].category, 'hazard');
   assert.equal(records[1].type, 'warning');
+
+  assert.equal(records[2].id, 'ai-analysis-toast-1700000002-ab12-completed');
+  assert.equal(records[2].title, 'Hazard alert AI analysis');
+  assert.equal(records[2].category, 'hazard');
+  assert.equal(records[2].type, 'warning');
 });

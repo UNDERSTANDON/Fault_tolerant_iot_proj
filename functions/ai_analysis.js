@@ -9,7 +9,7 @@ const MAX_ANALYSIS_ATTEMPTS = 5;
 const CLAIM_LEASE_MS = 120000;
 const EVENT_ID_PATTERN = /^[0-9a-f]{12}-[0-9a-f]{16}-[1-9][0-9]{0,9}$/i;
 const HAZARD_EVENT_ID_PATTERN =
-  /^(hw|crit)(?:[-_][a-z0-9_-]{1,60}|[0-9][a-z0-9_-]{0,59})$/i;
+  /^(hw|crit|toast|notif)(?:[-_][a-z0-9_-]{1,60}|[0-9][a-z0-9_-]{0,59})$/i;
 const DEVICE_ID_PATTERN = /^[0-9a-f]{12}$/i;
 const TEST_RUN_ID_PATTERN = /^[0-9a-f]{16}$/i;
 const EVENT_FIELDS = [
@@ -110,21 +110,19 @@ function validateSyntheticEvent(documentId, event) {
 }
 
 /**
- * Validates a hazard notification document with an hw or crit ID prefix.
+ * Validates a warning/error (or hw/crit hazard) notificationHistory document.
  * @param {string} documentId Firestore notificationHistory document ID.
  * @param {Object} record Notification history document data.
  * @return {Object} Normalized hazard event envelope for AI analysis.
  */
 function validateHazardNotification(documentId, record) {
   if (typeof documentId !== "string" ||
+    documentId.toLowerCase().startsWith("ai-analysis-") ||
     !HAZARD_EVENT_ID_PATTERN.test(documentId)) {
-    throw new TypeError("Notification ID does not have an hw or crit prefix.");
+    throw new TypeError("Notification ID is not eligible for hazard analysis.");
   }
   if (!record || typeof record !== "object" || Array.isArray(record)) {
     throw new TypeError("Hazard notification must be an object.");
-  }
-  if (record.category !== "hazard") {
-    throw new TypeError("Notification is not in the hazard category.");
   }
   const source = typeof record.source === "string" ?
     record.source.trim().slice(0, 80) :
@@ -133,13 +131,28 @@ function validateHazardNotification(documentId, record) {
     source.toLowerCase().includes("synthetic test analysis")) {
     throw new TypeError("AI analysis outputs cannot re-trigger analysis.");
   }
+
+  const lowerId = documentId.toLowerCase();
+  const isCritPrefix = lowerId.startsWith("crit");
+  const isHwPrefix = lowerId.startsWith("hw");
+  const recordType = typeof record.type === "string" ?
+    record.type.toLowerCase() :
+    "";
+  const isAlertType = recordType === "error" || recordType === "warning";
+  const isLegacyPrefixHazard = (isCritPrefix || isHwPrefix) &&
+    record.category === "hazard";
+
+  if (!isAlertType && !isLegacyPrefixHazard) {
+    throw new TypeError("Notification type is not warning or error.");
+  }
+
   const title = typeof record.title === "string" && record.title.trim() ?
     record.title.trim().slice(0, 200) :
     "Hazard alert";
   const message = typeof record.message === "string" && record.message.trim() ?
     record.message.trim().slice(0, 400) :
     title;
-  const severity = documentId.toLowerCase().startsWith("crit") ?
+  const severity = (recordType === "error" || isCritPrefix) ?
     "critical" :
     "warning";
   const timestampMs = Number.isSafeInteger(record.createdAtMs) &&

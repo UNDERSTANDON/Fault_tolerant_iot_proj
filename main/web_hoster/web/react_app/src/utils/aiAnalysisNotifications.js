@@ -21,6 +21,7 @@ function getEventKind(eventId) {
   const lower = String(eventId || '').toLowerCase();
   if (/^crit(?:[-_]|[0-9])/.test(lower)) return 'hazard-critical';
   if (/^hw(?:[-_]|[0-9])/.test(lower)) return 'hazard-warning';
+  if (/^(toast|notif)(?:[-_]|[0-9])/.test(lower)) return 'hazard-alert';
   return 'synthetic';
 }
 
@@ -29,8 +30,20 @@ export function buildAiAnalysisNotice(item) {
   const recordId = getAiAnalysisRecordId(item);
   const eventKind = getEventKind(item.eventId);
 
-  if (eventKind === 'hazard-critical' || eventKind === 'hazard-warning') {
+  if (eventKind !== 'synthetic') {
     const isCritical = eventKind === 'hazard-critical';
+    const isWarning = eventKind === 'hazard-warning';
+    const completedTitle = isCritical
+      ? 'Critical hazard AI analysis'
+      : isWarning
+        ? 'Hazard warning AI analysis'
+        : 'Hazard alert AI analysis';
+    const failedTitle = isCritical
+      ? 'Critical hazard AI analysis failed'
+      : isWarning
+        ? 'Hazard warning AI analysis failed'
+        : 'Hazard alert AI analysis failed';
+
     if (noticeStatus === 'completed') {
       return {
         noticeId: recordId,
@@ -38,7 +51,7 @@ export function buildAiAnalysisNotice(item) {
           id: recordId,
           type: isCritical || item.analysis.assessment === 'review' ? 'warning' : 'info',
           category: 'hazard',
-          title: isCritical ? 'Critical hazard AI analysis' : 'Hazard warning AI analysis',
+          title: completedTitle,
           message: `${item.analysis.assessment === 'review' ? 'Review — ' : ''}${item.analysis.summary} Recommendation: ${item.analysis.recommendation}`,
           source: 'Firebase hazard AI analysis',
           skipHistory: true,
@@ -53,7 +66,7 @@ export function buildAiAnalysisNotice(item) {
         id: recordId,
         type: 'warning',
         category: 'hazard',
-        title: isCritical ? 'Critical hazard AI analysis failed' : 'Hazard warning AI analysis failed',
+        title: failedTitle,
         message: `Hazard AI analysis did not complete (${item.errorCode || 'unknown'}).`,
         source: 'Firebase hazard AI analysis',
         skipHistory: true,
