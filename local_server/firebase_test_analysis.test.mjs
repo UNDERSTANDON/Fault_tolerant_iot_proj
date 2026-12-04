@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  EVENT_ANALYSIS_COLLECTION,
+  listAllEventAnalyses,
   listTestEventAnalyses,
   MAX_TEST_EVENT_ANALYSES,
   TEST_EVENT_ANALYSIS_COLLECTION
@@ -267,5 +269,48 @@ test('accepts hw, crit, and toast hazard analysis IDs alongside synthetic IDs', 
     'toast-1700000002-ab12',
     'crit-mq2-smoke-42',
     'hw-mq2-alert-1700000000'
+  ]);
+});
+
+test('listAllEventAnalyses merges eventAnalyses and testEventAnalyses newest-first', async () => {
+  const collections = {
+    [EVENT_ANALYSIS_COLLECTION]: [
+      ['toast-1700000002-ab12', {
+        source_event_id: 'toast-1700000002-ab12',
+        status: 'COMPLETED',
+        attempt: 1,
+        analysis: completedAnalysis,
+        updated_at: new Date(6000)
+      }]
+    ],
+    [TEST_EVENT_ANALYSIS_COLLECTION]: [
+      ['aabbccddeeff-0011223344556677-1', {
+        source_event_id: 'aabbccddeeff-0011223344556677-1',
+        status: 'COMPLETED',
+        attempt: 1,
+        analysis: completedAnalysis,
+        updated_at: new Date(5000)
+      }]
+    ]
+  };
+  const multiFirestore = {
+    collection(name) {
+      const docs = collections[name] || [];
+      const buildQuery = ({ limitValue = null } = {}) => ({
+        orderBy() { return buildQuery({ limitValue }); },
+        limit(v) { return buildQuery({ limitValue: v }); },
+        async get() {
+          const slice = typeof limitValue === 'number' ? docs.slice(0, limitValue) : docs;
+          return { docs: slice.map(([id, data]) => ({ id, data: () => data })) };
+        }
+      });
+      return buildQuery();
+    }
+  };
+
+  const merged = await listAllEventAnalyses(multiFirestore);
+  assert.deepEqual(merged.map((item) => item.eventId), [
+    'toast-1700000002-ab12',
+    'aabbccddeeff-0011223344556677-1'
   ]);
 });

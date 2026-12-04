@@ -15,7 +15,7 @@ import {
   createFirestoreTestWriter,
   validateTestNotification
 } from './test_event_delivery.mjs';
-import { listTestEventAnalyses } from './firebase_test_analysis.mjs';
+import { listAllEventAnalyses } from './firebase_test_analysis.mjs';
 import {
   DEFAULT_NOTIFICATION_FIREBASE_PROJECT_ID,
   NotificationHistoryStore
@@ -974,7 +974,7 @@ function handleTestEventAnalysisRequest(request, res) {
     return;
   }
 
-  listTestEventAnalyses(testFirebaseFirestore)
+  listAllEventAnalyses(testFirebaseFirestore)
     .then((analyses) => sendJson(res, 200, { analyses }))
     .catch((error) => {
       const code = String(error.code || 'unknown')

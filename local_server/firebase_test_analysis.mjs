@@ -1,4 +1,5 @@
 export const TEST_EVENT_ANALYSIS_COLLECTION = 'testEventAnalyses';
+export const EVENT_ANALYSIS_COLLECTION = 'eventAnalyses';
 export const MAX_TEST_EVENT_ANALYSES = 50;
 
 const SYNTHETIC_EVENT_ID_PATTERN = /^[0-9a-f]{12}-[0-9a-f]{16}-[1-9][0-9]{0,9}$/i;
@@ -86,12 +87,12 @@ function normalizeAnalysis(documentId, raw) {
   };
 }
 
-export async function listTestEventAnalyses(firestore) {
+async function listAnalysesFromCollection(firestore, collectionName) {
   if (!firestore || typeof firestore.collection !== 'function') {
     throw new TypeError('A Firestore client is required.');
   }
 
-  const collection = firestore.collection(TEST_EVENT_ANALYSIS_COLLECTION);
+  const collection = firestore.collection(collectionName);
   const orderedSnapshot = await collection
     .orderBy('updated_at', 'desc')
     .limit(MAX_TEST_EVENT_ANALYSES)
@@ -119,6 +120,33 @@ export async function listTestEventAnalyses(firestore) {
   }
 
   return [...byEventId.values()]
+    .sort(compareAnalysesNewestFirst)
+    .slice(0, MAX_TEST_EVENT_ANALYSES);
+}
+
+export async function listTestEventAnalyses(firestore) {
+  return listAnalysesFromCollection(firestore, TEST_EVENT_ANALYSIS_COLLECTION);
+}
+
+export async function listEventAnalyses(firestore) {
+  return listAnalysesFromCollection(firestore, EVENT_ANALYSIS_COLLECTION);
+}
+
+export async function listAllEventAnalyses(firestore) {
+  const [eventAnalyses, testAnalyses] = await Promise.all([
+    listEventAnalyses(firestore),
+    listTestEventAnalyses(firestore)
+  ]);
+
+  const merged = new Map();
+  for (const item of testAnalyses) {
+    merged.set(item.eventId, item);
+  }
+  for (const item of eventAnalyses) {
+    merged.set(item.eventId, item);
+  }
+
+  return [...merged.values()]
     .sort(compareAnalysesNewestFirst)
     .slice(0, MAX_TEST_EVENT_ANALYSES);
 }

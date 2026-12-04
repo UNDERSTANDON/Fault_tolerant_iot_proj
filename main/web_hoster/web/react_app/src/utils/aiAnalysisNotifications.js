@@ -50,7 +50,7 @@ export function buildAiAnalysisNotice(item) {
         notification: {
           id: recordId,
           type: isCritical || item.analysis.assessment === 'review' ? 'warning' : 'info',
-          category: 'hazard',
+          category: 'system',
           title: completedTitle,
           message: `${item.analysis.assessment === 'review' ? 'Review — ' : ''}${item.analysis.summary} Recommendation: ${item.analysis.recommendation}`,
           source: 'Firebase hazard AI analysis',
@@ -65,7 +65,7 @@ export function buildAiAnalysisNotice(item) {
       notification: {
         id: recordId,
         type: 'warning',
-        category: 'hazard',
+        category: 'system',
         title: failedTitle,
         message: `Hazard AI analysis did not complete (${item.errorCode || 'unknown'}).`,
         source: 'Firebase hazard AI analysis',
@@ -81,7 +81,7 @@ export function buildAiAnalysisNotice(item) {
       notification: {
         id: recordId,
         type: item.analysis.assessment === 'review' ? 'warning' : 'info',
-        category: 'hazard',
+        category: 'system',
         title: 'Synthetic event AI analysis',
         message: `Synthetic test only: ${item.analysis.assessment === 'review' ? 'Review — ' : ''}${item.analysis.summary} Recommendation: ${item.analysis.recommendation}`,
         source: 'Firebase synthetic test analysis',
@@ -96,7 +96,7 @@ export function buildAiAnalysisNotice(item) {
     notification: {
       id: recordId,
       type: 'warning',
-      category: 'hazard',
+      category: 'system',
       title: 'Synthetic event AI analysis failed',
       message: `Synthetic test analysis did not complete (${item.errorCode || 'unknown'}).`,
       source: 'Firebase synthetic test analysis',
@@ -128,7 +128,7 @@ export function buildAiAnalysisHistoryRecord(
     id: notification.id,
     projectId,
     type: notification.type,
-    category: 'hazard',
+    category: 'system',
     title: notification.title,
     message: notification.message,
     source: notification.source,
