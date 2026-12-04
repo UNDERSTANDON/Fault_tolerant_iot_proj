@@ -363,56 +363,20 @@ export function useSmartHome(isAuthenticated = false) {
     if (!Array.isArray(records) || records.length === 0) return;
 
     const nowMs = Date.now();
-    const existingById = new Map(
-      notificationHistoryRef.current.map((item) => [item.id, item])
-    );
-
     setNotificationHistory((prev) => {
       const byId = new Map(pruneExpiredHistoryRecords(prev, nowMs).map((item) => [item.id, item]));
       for (const record of records) {
         const existing = byId.get(record.id);
-        byId.set(record.id, existing ? { ...record, ...existing } : record);
+        byId.set(
+          record.id,
+          existing ? { ...record, ...existing, syncedToFirebase: true } : { ...record, syncedToFirebase: true }
+        );
       }
       const merged = pruneExpiredHistoryRecords([...byId.values()], nowMs);
       saveStoredNotificationHistory(merged);
       return merged;
     });
-
-    if (!bridgeHttpBase) return;
-    for (const record of records) {
-      if (existingById.get(record.id)?.syncedToFirebase) {
-        continue;
-      }
-      fetch(`${bridgeHttpBase}/api/notifications/history`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(record)
-      })
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (!data) return;
-          if (data.status) {
-            setHistoryMeta((prev) => ({
-              ...prev,
-              projectId: data.status.projectId || DEFAULT_FIREBASE_PROJECT_ID,
-              firebaseConnected: Boolean(data.status.firebaseConnected),
-              credentialsPath: data.status.credentialsPath || prev.credentialsPath
-            }));
-          }
-          if (data.notification) {
-            setNotificationHistory((prev) => {
-              const updated = prev.map((item) =>
-                item.id === record.id ? { ...item, ...data.notification } : item
-              );
-              saveStoredNotificationHistory(updated);
-              return updated;
-            });
-          }
-        })
-        .catch(() => {});
-    }
-  }, [bridgeHttpBase]);
+  }, []);
 
   useEffect(() => {
     if (!isAuthenticated || !bridgeHttpBase) {

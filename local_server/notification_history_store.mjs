@@ -3,6 +3,10 @@ import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { Timestamp, getFirestore } from 'firebase-admin/firestore';
+import {
+  EVENT_ANALYSIS_COLLECTION,
+  listEventAnalyses
+} from './firebase_test_analysis.mjs';
 
 export const DEFAULT_NOTIFICATION_FIREBASE_PROJECT_ID = 'testprojectesp32s3forfirebase';
 export const NOTIFICATION_HISTORY_COLLECTION = 'notificationHistory';
@@ -59,6 +63,79 @@ function inferCategory({ category, type, titleKey, messageKey }) {
     return 'hazard';
   }
   return 'system';
+}
+
+function formatEventAnalysisNotification(item, projectId, retentionMs, now) {
+  if (!item || (item.status !== 'COMPLETED' && item.status !== 'FAILED')) {
+    return null;
+  }
+  const noticeStatus = item.status === 'COMPLETED' ? 'completed' : 'failed';
+  const safeEventId = String(item.eventId || '').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 72);
+  const id = `ai-analysis-${safeEventId}-${noticeStatus}`;
+  const lower = String(item.eventId || '').toLowerCase();
+  const isCritical = /^crit(?:[-_]|[0-9])/.test(lower);
+  const isWarning = /^hw(?:[-_]|[0-9])/.test(lower);
+  const isHazard = isCritical || isWarning || /^(toast|notif)(?:[-_]|[0-9])/.test(lower);
+
+  let title;
+  let message;
+  let type;
+  let source;
+
+  if (isHazard) {
+    source = 'Firebase hazard AI analysis';
+    if (noticeStatus === 'completed') {
+      title = isCritical
+        ? 'Critical hazard AI analysis'
+        : isWarning
+          ? 'Hazard warning AI analysis'
+          : 'Hazard alert AI analysis';
+      message = `${item.analysis.assessment === 'review' ? 'Review — ' : ''}${item.analysis.summary} Recommendation: ${item.analysis.recommendation}`;
+      type = isCritical || item.analysis.assessment === 'review' ? 'warning' : 'info';
+    } else {
+      title = isCritical
+        ? 'Critical hazard AI analysis failed'
+        : isWarning
+          ? 'Hazard warning AI analysis failed'
+          : 'Hazard alert AI analysis failed';
+      message = `Hazard AI analysis did not complete (${item.errorCode || 'unknown'}).`;
+      type = 'warning';
+    }
+  } else {
+    source = 'Firebase synthetic test analysis';
+    if (noticeStatus === 'completed') {
+      title = 'Synthetic event AI analysis';
+      message = `Synthetic test only: ${item.analysis.assessment === 'review' ? 'Review — ' : ''}${item.analysis.summary} Recommendation: ${item.analysis.recommendation}`;
+      type = item.analysis.assessment === 'review' ? 'warning' : 'info';
+    } else {
+      title = 'Synthetic event AI analysis failed';
+      message = `Synthetic test analysis did not complete (${item.errorCode || 'unknown'}).`;
+      type = 'warning';
+    }
+  }
+
+  const createdAtMs = Number.isFinite(item.updatedAtMs) ? Math.trunc(item.updatedAtMs) : now;
+  const expiresAtMs = createdAtMs + retentionMs;
+
+  return {
+    id,
+    projectId,
+    type,
+    category: 'system',
+    title,
+    message,
+    source,
+    createdAtMs,
+    expiresAtMs,
+    createdAtIso: new Date(createdAtMs).toISOString(),
+    expiresAtIso: new Date(expiresAtMs).toISOString(),
+    syncedToFirebase: true
+  };
+}
+
+function extractEventAnalysisDocId(notificationId) {
+  const match = String(notificationId || '').match(/^ai-analysis-(.+)-(completed|failed)$/);
+  return match ? match[1] : null;
 }
 
 export class NotificationHistoryStore {
@@ -422,6 +499,40 @@ export class NotificationHistoryStore {
       this.firebaseError = error?.message || 'Firestore reconciliation failed.';
     }
 
+    // Reconcile completed/failed AI analyses from eventAnalyses into Network & System
+    try {
+      const analysesCol = client.collection(EVENT_ANALYSIS_COLLECTION);
+      if (typeof analysesCol?.orderBy === 'function') {
+        const analyses = await listEventAnalyses(client);
+        const localById = new Map(this.records.map((item) => [item.id, item]));
+        let addedAnalysis = false;
+        for (const item of analyses) {
+          const mapped = formatEventAnalysisNotification(
+            item,
+            this.projectId,
+            this.retentionMs,
+            now
+          );
+          if (!mapped || this.isRecordExpired(mapped, now)) continue;
+          const normalized = this.#normalizeExistingRecord(mapped, now);
+          if (!localById.has(normalized.id)) {
+            this.records.push(normalized);
+            localById.set(normalized.id, normalized);
+            addedAnalysis = true;
+          }
+        }
+        if (addedAnalysis) {
+          this.records.sort((a, b) => b.createdAtMs - a.createdAtMs);
+          if (this.records.length > this.maxItems) {
+            this.records = this.records.slice(0, this.maxItems);
+          }
+          this.#saveToDisk();
+        }
+      }
+    } catch {
+      // Keep existing records if eventAnalyses cannot be read
+    }
+
     return {
       syncedCount,
       firebaseConnected: Boolean(this.firestore)
@@ -457,6 +568,10 @@ export class NotificationHistoryStore {
     if (client) {
       try {
         await client.collection(NOTIFICATION_HISTORY_COLLECTION).doc(cleanId).delete();
+        const analysisDocId = extractEventAnalysisDocId(cleanId);
+        if (analysisDocId) {
+          await client.collection(EVENT_ANALYSIS_COLLECTION).doc(analysisDocId).delete();
+        }
         deletedFirebase = true;
       } catch (error) {
         this.firebaseError = error?.message || 'Firestore document deletion failed.';
