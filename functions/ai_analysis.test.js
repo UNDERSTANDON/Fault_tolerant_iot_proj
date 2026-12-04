@@ -7,8 +7,10 @@ const {
   MAX_ANALYSIS_ATTEMPTS,
   buildAnalysisPrompt,
   createAnalysisHandler,
+  createHazardAnalysisHandler,
   isAuthorizedTestProject,
   parseAnalysisResponse,
+  validateHazardNotification,
 } = require("./ai_analysis");
 
 /**
@@ -226,3 +228,132 @@ test("records provider failures and stops at the attempt limit", async () => {
       records.get(makeEvent().event_id).last_error_code,
       "attempt-limit");
 });
+
+test("validates warning/error toasts and hw/crit hazard notifications", () => {
+  const warning = validateHazardNotification("hw-mq2-alert-1700000000", {
+    category: "hazard",
+    type: "warning",
+    title: "MQ-2 Smoke Warning",
+    message: "MQ-2 reading elevated.",
+    source: "ESP32-S3 Live (MQ-2)",
+    createdAtMs: 1700000000,
+  });
+  assert.equal(warning.severity, "warning");
+  assert.equal(warning.kind, "hazard_notification");
+
+  const critical = validateHazardNotification("crit-abc123-1", {
+    category: "hazard",
+    type: "error",
+    title: "CRITICAL HAZARD: Smoke Detected (MQ-2)",
+    message: "Live MQ-2 reading exceeded threshold.",
+    source: "ESP32-S3 Live (MQ-2)",
+    createdAtMs: 1700000001,
+  });
+  assert.equal(critical.severity, "critical");
+
+  const toastError = validateHazardNotification("toast-1700000002-ab12", {
+    category: "hazard",
+    type: "error",
+    title: "CRITICAL HAZARD: Smoke Detected (MQ-2)",
+    message: "Live MQ-2 ADC reading on GPIO1 exceeded threshold.",
+    source: "SafeHaven Local-First",
+    createdAtMs: 1700000002,
+  });
+  assert.equal(toastError.severity, "critical");
+
+  const toastWarning = validateHazardNotification("toast-1700000003-cd34", {
+    category: "network",
+    type: "warning",
+    title: "LOCAL FALLBACK ACTIVE",
+    message: "Switched to Local LAN.",
+    source: "SafeHaven Local-First",
+    createdAtMs: 1700000003,
+  });
+  assert.equal(toastWarning.severity, "warning");
+
+  assert.throws(() => validateHazardNotification(
+      "ai-analysis-toast-1700000002-ab12-completed",
+      {category: "hazard", type: "warning", title: "AI", message: "AI"}),
+  /not eligible/);
+  assert.throws(() => validateHazardNotification(
+      "toast-1700000004-ef56",
+      {category: "device", type: "success", title: "Light", message: "On"}),
+  /not warning or error/);
+  assert.throws(() => validateHazardNotification(
+      "toast-1700000005-gh78",
+      {category: "system", type: "info", title: "Theme", message: "Dark"}),
+  /not warning or error/);
+  assert.throws(() => validateHazardNotification(
+      "hw-mq2-alert-1700000000",
+      {
+        category: "hazard",
+        type: "warning",
+        source: "Firebase hazard AI analysis",
+      }),
+  /cannot re-trigger/);
+});
+
+test("hazard handler analyzes hw/crit events and skips ai-analysis IDs",
+    async () => {
+      const {firestore, records} = makeFirestore();
+      let calls = 0;
+      const handler = createHazardAnalysisHandler({
+        firestore,
+        now: () => 5000,
+        createToken: () => "hazard-claim",
+        logger: {info() {}, warn() {}, error() {}},
+        generateAnalysis: async (event) => {
+          calls += 1;
+          return {
+            model: "test-model",
+            analysis: {
+              summary: `Hazard (${event.severity}) detected.`,
+              assessment: "informational",
+              recommendation: "Inspect the room safely.",
+            },
+          };
+        },
+      });
+
+      await handler({
+        params: {notificationId: "ai-analysis-hw-1-completed"},
+        data: {data: () => ({category: "hazard", title: "Loop guard"})},
+      });
+      assert.equal(calls, 0);
+
+      await handler({
+        params: {notificationId: "hw-mq2-alert-123"},
+        data: {
+          data: () => ({
+            category: "hazard",
+            title: "Smoke Warning",
+            message: "Elevated MQ-2 reading.",
+            source: "ESP32-S3 Live (MQ-2)",
+            createdAtMs: 4000,
+          }),
+        },
+      });
+      assert.equal(calls, 1);
+      assert.equal(records.get("hw-mq2-alert-123").status, "COMPLETED");
+      assert.equal(
+          records.get("hw-mq2-alert-123").analysis.assessment,
+          "informational");
+
+      await handler({
+        params: {notificationId: "crit-mq2-999"},
+        data: {
+          data: () => ({
+            category: "hazard",
+            title: "CRITICAL HAZARD: Smoke Detected",
+            message: "Threshold exceeded.",
+            source: "ESP32-S3 Live (MQ-2)",
+            createdAtMs: 4500,
+          }),
+        },
+      });
+      assert.equal(calls, 2);
+      assert.equal(records.get("crit-mq2-999").status, "COMPLETED");
+      assert.equal(
+          records.get("crit-mq2-999").analysis.assessment,
+          "review");
+    });

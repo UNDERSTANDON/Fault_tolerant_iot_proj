@@ -13,12 +13,67 @@ export function isValidCompletedAnalysisItem(item) {
 
 export function getAiAnalysisRecordId(item) {
   const noticeStatus = item.status === 'COMPLETED' ? 'completed' : 'failed';
-  return `ai-analysis-${item.eventId}-${noticeStatus}`;
+  const safeEventId = String(item.eventId || '').replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 72);
+  return `ai-analysis-${safeEventId}-${noticeStatus}`;
+}
+
+function getEventKind(eventId) {
+  const lower = String(eventId || '').toLowerCase();
+  if (/^crit(?:[-_]|[0-9])/.test(lower)) return 'hazard-critical';
+  if (/^hw(?:[-_]|[0-9])/.test(lower)) return 'hazard-warning';
+  if (/^(toast|notif)(?:[-_]|[0-9])/.test(lower)) return 'hazard-alert';
+  return 'synthetic';
 }
 
 export function buildAiAnalysisNotice(item) {
   const noticeStatus = item.status === 'COMPLETED' ? 'completed' : 'failed';
   const recordId = getAiAnalysisRecordId(item);
+  const eventKind = getEventKind(item.eventId);
+
+  if (eventKind !== 'synthetic') {
+    const isCritical = eventKind === 'hazard-critical';
+    const isWarning = eventKind === 'hazard-warning';
+    const completedTitle = isCritical
+      ? 'Critical hazard AI analysis'
+      : isWarning
+        ? 'Hazard warning AI analysis'
+        : 'Hazard alert AI analysis';
+    const failedTitle = isCritical
+      ? 'Critical hazard AI analysis failed'
+      : isWarning
+        ? 'Hazard warning AI analysis failed'
+        : 'Hazard alert AI analysis failed';
+
+    if (noticeStatus === 'completed') {
+      return {
+        noticeId: recordId,
+        notification: {
+          id: recordId,
+          type: isCritical || item.analysis.assessment === 'review' ? 'warning' : 'info',
+          category: 'hazard',
+          title: completedTitle,
+          message: `${item.analysis.assessment === 'review' ? 'Review — ' : ''}${item.analysis.summary} Recommendation: ${item.analysis.recommendation}`,
+          source: 'Firebase hazard AI analysis',
+          skipHistory: true,
+          durationMs: 8000
+        }
+      };
+    }
+
+    return {
+      noticeId: recordId,
+      notification: {
+        id: recordId,
+        type: 'warning',
+        category: 'hazard',
+        title: failedTitle,
+        message: `Hazard AI analysis did not complete (${item.errorCode || 'unknown'}).`,
+        source: 'Firebase hazard AI analysis',
+        skipHistory: true,
+        durationMs: 8000
+      }
+    };
+  }
 
   if (noticeStatus === 'completed') {
     return {

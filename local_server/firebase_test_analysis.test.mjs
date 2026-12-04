@@ -225,3 +225,47 @@ test('marks malformed completed analysis as failed without exposing model data',
     updatedAtMs: null
   }]);
 });
+
+test('accepts hw, crit, and toast hazard analysis IDs alongside synthetic IDs', async () => {
+  const firestore = createFirestore([
+    ['hw-mq2-alert-1700000000', {
+      source_event_id: 'hw-mq2-alert-1700000000',
+      status: 'COMPLETED',
+      attempt: 1,
+      analysis: {
+        summary: 'MQ-2 warning threshold observed.',
+        assessment: 'informational',
+        recommendation: 'Monitor local air quality.'
+      },
+      updated_at: new Date(3000)
+    }],
+    ['crit-mq2-smoke-42', {
+      source_event_id: 'crit-mq2-smoke-42',
+      status: 'COMPLETED',
+      attempt: 1,
+      analysis: completedAnalysis,
+      updated_at: new Date(4000)
+    }],
+    ['toast-1700000002-ab12', {
+      source_event_id: 'toast-1700000002-ab12',
+      status: 'COMPLETED',
+      attempt: 1,
+      analysis: completedAnalysis,
+      updated_at: new Date(4500)
+    }],
+    ['ai-analysis-hw-mq2-alert-1700000000-completed', {
+      source_event_id: 'ai-analysis-hw-mq2-alert-1700000000-completed',
+      status: 'COMPLETED',
+      attempt: 1,
+      analysis: completedAnalysis,
+      updated_at: new Date(5000)
+    }]
+  ]);
+
+  const analyses = await listTestEventAnalyses(firestore);
+  assert.deepEqual(analyses.map((item) => item.eventId), [
+    'toast-1700000002-ab12',
+    'crit-mq2-smoke-42',
+    'hw-mq2-alert-1700000000'
+  ]);
+});
