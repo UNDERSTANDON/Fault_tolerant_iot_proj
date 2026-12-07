@@ -272,6 +272,10 @@
   border-left: 4px solid var(--accent-primary);
 }
 
+.cardAi {
+  border-left: 4px solid #8b5cf6;
+}
+
 .cardLeft {
   display: flex;
   align-items: flex-start;
@@ -310,6 +314,11 @@
 .iconInfo {
   background-color: var(--accent-soft, rgba(31, 111, 74, 0.12));
   color: var(--accent-primary);
+}
+
+.iconAi {
+  background-color: rgba(139, 92, 246, 0.15);
+  color: #8b5cf6;
 }
 
 .cardContent {

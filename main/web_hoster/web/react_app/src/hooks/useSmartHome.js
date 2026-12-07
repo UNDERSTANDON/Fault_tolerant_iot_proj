@@ -22,9 +22,10 @@ const DEFAULT_FIREBASE_PROJECT_ID = 'testprojectesp32s3forfirebase';
 const DEFAULT_FIREBASE_KEY_PATH = 'C:/Users/BAO HAO/AppData/Local/FaultTolerantIoT/firebase-test/service-account.json';
 
 function inferNotificationCategory({ category, type, titleKey, messageKey }) {
-  if (['hazard', 'device', 'network', 'system'].includes(category)) {
+  if (['hazard', 'device', 'network', 'system', 'ai'].includes(category)) {
     return category;
   }
+  if (type === 'ai') return 'ai';
   const combined = `${titleKey || ''} ${messageKey || ''}`.toLowerCase();
   if (combined.includes('smoke') || combined.includes('hazard')) return 'hazard';
   if (combined.includes('cmd') || combined.includes('device') || combined.includes('action')) return 'device';
@@ -185,6 +186,12 @@ export function useSmartHome(isAuthenticated = false) {
   const storedAnalysisHistoryIdsRef = useRef(new Set());
   const analysisFeedUnavailableRef = useRef(false);
   const notificationHistoryRef = useRef(notificationHistory);
+  const isAuthenticatedRef = useRef(isAuthenticated);
+  const bridgeEverOpenedRef = useRef(false);
+  const cloudEverConnectedRef = useRef(false);
+  const lanDownNotifiedRef = useRef(false);
+  const mqttDownNotifiedRef = useRef(false);
+  const internetDownNotifiedRef = useRef(false);
   const lastHardwareTelemetryAtRef = useRef(0);
   const pendingDeviceUntilRef = useRef({});
   const pendingAckWaitersRef = useRef(new Map());
@@ -201,6 +208,17 @@ export function useSmartHome(isAuthenticated = false) {
   useEffect(() => {
     notificationHistoryRef.current = notificationHistory;
   }, [notificationHistory]);
+
+  useEffect(() => {
+    isAuthenticatedRef.current = isAuthenticated;
+    if (!isAuthenticated) {
+      bridgeEverOpenedRef.current = false;
+      cloudEverConnectedRef.current = false;
+      lanDownNotifiedRef.current = false;
+      mqttDownNotifiedRef.current = false;
+      internetDownNotifiedRef.current = false;
+    }
+  }, [isAuthenticated]);
 
   const dismissNotification = useCallback((id) => {
     setNotifications((prev) => prev.filter((item) => item.id !== id));
@@ -359,6 +377,243 @@ export function useSmartHome(isAuthenticated = false) {
     }
   }, [bridgeHttpBase]);
 
+  const notifyLanDown = useCallback(() => {
+    if (!isAuthenticatedRef.current || lanDownNotifiedRef.current) return;
+    lanDownNotifiedRef.current = true;
+    const nowTime = new Date().toLocaleTimeString('en-US');
+    setNetworkState({
+      mode: NETWORK_MODES.UNAVAILABLE,
+      internet: false,
+      localLan: false,
+      mqttBroker: false,
+      latencyMs: 0,
+      lastUpdated: nowTime
+    });
+    setRecentActivity((prev) => [
+      {
+        id: `act-${Date.now()}`,
+        titleKey: 'activity.lanOutageTitle',
+        subKey: 'activity.lanOutageSub',
+        title: 'Total Network Outage',
+        sub: 'UNAVAILABLE · Controls locked',
+        time: nowTime,
+        type: 'network'
+      },
+      ...prev.slice(0, 5)
+    ]);
+    addNotification({
+      type: 'error',
+      category: 'network',
+      titleKey: 'notifications.lanDownTitle',
+      messageKey: 'notifications.lanDownMsg',
+      title: 'GATEWAY UNREACHABLE',
+      message: 'Local LAN and ESP32-S3 Gateway are offline. Remote controls are locked.'
+    });
+  }, [addNotification]);
+
+  const notifyLanRestored = useCallback(() => {
+    const nowTime = new Date().toLocaleTimeString('en-US');
+    if (!lanDownNotifiedRef.current) {
+      setNetworkState((prev) => ({
+        ...prev,
+        localLan: true,
+        lastUpdated: nowTime
+      }));
+      return;
+    }
+    lanDownNotifiedRef.current = false;
+    setNetworkState((prev) => ({
+      ...prev,
+      localLan: true,
+      mode: internetDownNotifiedRef.current ? NETWORK_MODES.LOCAL : NETWORK_MODES.NORMAL,
+      lastUpdated: nowTime
+    }));
+    addNotification({
+      type: 'success',
+      category: 'network',
+      title: 'Local LAN Restored',
+      message: 'Connection to the local bridge and LAN gateway has been restored.'
+    });
+  }, [addNotification]);
+
+  const notifyMqttDown = useCallback((state = 'unavailable') => {
+    const nowTime = new Date().toLocaleTimeString('en-US');
+    setNetworkState((prev) => ({
+      ...prev,
+      mqttBroker: false,
+      lastUpdated: nowTime
+    }));
+    if (!isAuthenticatedRef.current || mqttDownNotifiedRef.current) return;
+    mqttDownNotifiedRef.current = true;
+    addNotification({
+      type: 'warning',
+      category: 'network',
+      title: 'MQTT Broker Disconnected',
+      message: state === 'unavailable'
+        ? 'Local bridge cannot reach the MQTT broker. Live device telemetry and commands are paused.'
+        : 'MQTT broker connection lost. Reconnecting...'
+    });
+  }, [addNotification]);
+
+  const notifyMqttRestored = useCallback(() => {
+    const nowTime = new Date().toLocaleTimeString('en-US');
+    setNetworkState((prev) => ({
+      ...prev,
+      mqttBroker: true,
+      lastUpdated: nowTime
+    }));
+    if (!mqttDownNotifiedRef.current) return;
+    mqttDownNotifiedRef.current = false;
+    addNotification({
+      type: 'success',
+      category: 'network',
+      title: 'MQTT Broker Connected',
+      message: 'Local MQTT broker connection has been restored.'
+    });
+  }, [addNotification]);
+
+  const notifyInternetDown = useCallback(() => {
+    if (!isAuthenticatedRef.current || internetDownNotifiedRef.current) return;
+    internetDownNotifiedRef.current = true;
+
+    if (lanDownNotifiedRef.current) {
+      return;
+    }
+
+    if (transitionTimerRef.current) {
+      clearTimeout(transitionTimerRef.current);
+    }
+
+    const startTransitionTime = performance.now();
+    const nowTime = new Date().toLocaleTimeString('en-US');
+
+    setNetworkState((prev) => ({
+      ...prev,
+      mode: NETWORK_MODES.SWITCHING,
+      internet: false,
+      localLan: true,
+      lastUpdated: nowTime
+    }));
+
+    addNotification({
+      type: 'warning',
+      category: 'network',
+      titleKey: 'notifications.wanLostTitle',
+      messageKey: 'notifications.wanLostMsg',
+      title: 'Internet Uplink Lost',
+      message: 'Switching control path to autonomous Local LAN...'
+    });
+
+    transitionTimerRef.current = setTimeout(() => {
+      if (lanDownNotifiedRef.current) return;
+      const fallbackDuration = Math.round(performance.now() - startTransitionTime);
+      const resolvedTime = new Date().toLocaleTimeString('en-US');
+
+      setNetworkState((prev) => ({
+        ...prev,
+        mode: NETWORK_MODES.LOCAL,
+        internet: false,
+        localLan: true,
+        latencyMs: 14,
+        lastUpdated: resolvedTime
+      }));
+
+      setMetrics((prev) => ({
+        ...prev,
+        fallbackTimeMs: fallbackDuration
+      }));
+
+      setRecentActivity((prev) => [
+        {
+          id: `act-${Date.now()}`,
+          titleKey: 'activity.failoverLocalTitle',
+          subKey: 'activity.failoverLocalSub',
+          params: { ms: fallbackDuration },
+          title: 'Failover to Local LAN Mode',
+          sub: `Transitioned in ${fallbackDuration}ms`,
+          time: resolvedTime,
+          type: 'network'
+        },
+        ...prev.slice(0, 5)
+      ]);
+
+      addNotification({
+        type: 'warning',
+        category: 'network',
+        titleKey: 'notifications.lanFallbackTitle',
+        messageKey: 'notifications.lanFallbackMsg',
+        params: { ms: fallbackDuration },
+        title: 'LOCAL FALLBACK ACTIVE',
+        message: `Switched to Local LAN in ${fallbackDuration}ms. Domestic controls remain online.`
+      });
+    }, 400);
+  }, [addNotification]);
+
+  const notifyInternetRestored = useCallback(() => {
+    if (!internetDownNotifiedRef.current) return;
+    internetDownNotifiedRef.current = false;
+    const recoveredTime = new Date().toLocaleTimeString('en-US');
+
+    setNetworkState((prev) => ({
+      ...prev,
+      mode: lanDownNotifiedRef.current ? NETWORK_MODES.UNAVAILABLE : NETWORK_MODES.NORMAL,
+      internet: true,
+      lastUpdated: recoveredTime
+    }));
+
+    if (lanDownNotifiedRef.current) return;
+
+    setRecentActivity((prev) => [
+      {
+        id: `act-${Date.now()}`,
+        titleKey: 'activity.cloudRestoredTitle',
+        subKey: 'activity.cloudRestoredSub',
+        title: 'Cloud connection synchronized',
+        sub: 'NORMAL · Dual-path active',
+        time: recoveredTime,
+        type: 'network'
+      },
+      ...prev.slice(0, 5)
+    ]);
+
+    addNotification({
+      type: 'success',
+      category: 'network',
+      titleKey: 'notifications.cloudRestoredTitle',
+      messageKey: 'notifications.cloudRestoredMsg',
+      params: { ms: 400 },
+      title: 'NORMAL MODE RESTORED',
+      message: 'Cloud uplink and Local LAN are synchronized.'
+    });
+  }, [addNotification]);
+
+  useEffect(() => {
+    if (!isAuthenticated || typeof window === 'undefined') {
+      return undefined;
+    }
+
+    const handleOffline = () => {
+      if (bridgeStatusRef.current === 'reconnecting' || bridgeStatusRef.current === 'unavailable') {
+        notifyLanDown();
+      } else {
+        notifyInternetDown();
+      }
+    };
+
+    const handleOnline = () => {
+      if (cloudEverConnectedRef.current) {
+        notifyInternetRestored();
+      }
+    };
+
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [isAuthenticated, notifyInternetDown, notifyInternetRestored, notifyLanDown]);
+
   const persistAiAnalysisHistoryRecords = useCallback((records) => {
     if (!Array.isArray(records) || records.length === 0) return;
 
@@ -400,7 +655,17 @@ export function useSmartHome(isAuthenticated = false) {
         });
         if (response.status === 401) return;
         if (!response.ok) {
-          throw new Error(`AI analysis feed request failed with HTTP ${response.status}.`);
+          let errorMessage = '';
+          try {
+            const errPayload = await response.json();
+            errorMessage = String(errPayload?.error || '');
+          } catch {
+            // Ignore non-JSON error body
+          }
+          const err = new Error(errorMessage || `AI analysis feed request failed with HTTP ${response.status}.`);
+          err.status = response.status;
+          err.isDisabled = errorMessage.toLowerCase().includes('disabled');
+          throw err;
         }
 
         const data = await response.json();
@@ -409,6 +674,9 @@ export function useSmartHome(isAuthenticated = false) {
         }
         if (!active) return;
         analysisFeedUnavailableRef.current = false;
+        cloudEverConnectedRef.current = true;
+        notifyLanRestored();
+        notifyInternetRestored();
 
         const historyRecords = collectAiAnalysisHistoryRecords(
           data.analyses,
@@ -431,8 +699,17 @@ export function useSmartHome(isAuthenticated = false) {
         for (const notice of notices) {
           addNotification(notice);
         }
-      } catch {
-        if (!active || analysisFeedUnavailableRef.current) return;
+      } catch (error) {
+        if (!active) return;
+        if (!error?.status) {
+          notifyLanDown();
+          return;
+        }
+        if (error.status === 503 && !error.isDisabled) {
+          notifyInternetDown();
+          return;
+        }
+        if (analysisFeedUnavailableRef.current) return;
         analysisFeedUnavailableRef.current = true;
         addNotification({
           id: 'ai-analysis-feed-unavailable',
@@ -453,7 +730,16 @@ export function useSmartHome(isAuthenticated = false) {
       active = false;
       clearInterval(timer);
     };
-  }, [addNotification, bridgeHttpBase, isAuthenticated, persistAiAnalysisHistoryRecords]);
+  }, [
+    addNotification,
+    bridgeHttpBase,
+    isAuthenticated,
+    notifyInternetDown,
+    notifyInternetRestored,
+    notifyLanDown,
+    notifyLanRestored,
+    persistAiAnalysisHistoryRecords
+  ]);
 
   const deleteNotificationHistoryItem = useCallback(async (targetId) => {
     if (!targetId) return;
@@ -857,6 +1143,8 @@ export function useSmartHome(isAuthenticated = false) {
         }
 
         reconnectAttempt = 0;
+        bridgeEverOpenedRef.current = true;
+        notifyLanRestored();
         setBridgeState((current) => ({
           ...current,
           status: 'connecting',
@@ -903,7 +1191,10 @@ export function useSmartHome(isAuthenticated = false) {
                 : null
             }));
             if (message.state === 'connected') {
+              notifyMqttRestored();
               hydrateBridgeHardwareState();
+            } else {
+              notifyMqttDown(message.state);
             }
             return;
           }
@@ -972,6 +1263,10 @@ export function useSmartHome(isAuthenticated = false) {
           return;
         }
 
+        if (isAuthenticatedRef.current && (bridgeEverOpenedRef.current || reconnectAttempt >= 1)) {
+          notifyLanDown();
+        }
+
         setBridgeState((current) => ({
           ...current,
           status: 'reconnecting',
@@ -1008,7 +1303,11 @@ export function useSmartHome(isAuthenticated = false) {
     localBridgeUrl,
     applyHardwareSnapshot,
     applyDeviceStateAck,
-    handleHardwareCriticalEvent
+    handleHardwareCriticalEvent,
+    notifyLanDown,
+    notifyLanRestored,
+    notifyMqttDown,
+    notifyMqttRestored
   ]);
 
   useEffect(() => {

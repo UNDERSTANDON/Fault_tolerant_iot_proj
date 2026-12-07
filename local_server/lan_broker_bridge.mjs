@@ -1449,6 +1449,17 @@ brokerClient.on('reconnect', () => {
   sendStatus('reconnecting', 'MQTT broker reconnect in progress');
 });
 
+brokerClient.on('offline', () => {
+  console.warn('MQTT broker offline.');
+  sendStatus('unavailable', 'MQTT broker offline');
+});
+
+brokerClient.on('close', () => {
+  if (!brokerClient.connected) {
+    sendStatus('unavailable', 'MQTT broker connection closed');
+  }
+});
+
 brokerClient.on('error', (error) => {
   console.error(`MQTT broker connection error (${error.code || error.name || 'unknown error'}).`);
   sendStatus('unavailable', 'MQTT broker connection failed');

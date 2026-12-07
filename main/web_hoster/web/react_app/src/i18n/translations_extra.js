@@ -492,6 +492,7 @@ export const EXTRA_TRANSLATIONS = {
       filterHazard: '위험 경보 ({count})',
       filterDevice: '기기 제어 ({count})',
       filterNetwork: '네트워크 및 시스템 ({count})',
+      filterAi: 'AI 분석 ({count})',
       cleanupBtn: '30일 경과 알림 정리',
       clearAllBtn: '전체 기록 삭제',
       deleteItemBtn: '삭제',
@@ -502,6 +503,7 @@ export const EXTRA_TRANSLATIONS = {
       catDevice: '기기 제어',
       catNetwork: '네트워크 전환',
       catSystem: '시스템 이벤트',
+      catAi: 'AI 분석',
       emptyTitle: '최근 30일 동안의 알림 기록이 없습니다',
       emptyDesc: '새로운 화재 경보, 기기 조작 및 네트워크 전환 이벤트가 여기에 자동으로 기록되며 30일 후 자동 삭제됩니다.',
       keyPathLabel: '기본 서비스 계정 키 경로'
@@ -1018,6 +1020,7 @@ export const EXTRA_TRANSLATIONS = {
       filterHazard: '危険警報 ({count})',
       filterDevice: 'デバイス制御 ({count})',
       filterNetwork: 'ネットワーク＆システム ({count})',
+      filterAi: 'AI分析 ({count})',
       cleanupBtn: '30日経過分を整理',
       clearAllBtn: '履歴をすべて消去',
       deleteItemBtn: '削除',
@@ -1028,6 +1031,7 @@ export const EXTRA_TRANSLATIONS = {
       catDevice: 'デバイス制御',
       catNetwork: 'ネットワーク切替',
       catSystem: 'システムイベント',
+      catAi: 'AI分析',
       emptyTitle: '過去30日間の通知はありません',
       emptyDesc: '火災警報、デバイス操作、ネットワーク切替イベントは自動的にここに記録され、30日後に自動削除されます。',
       keyPathLabel: 'デフォルトのサービスアカウントキーパス'
@@ -1544,6 +1548,7 @@ export const EXTRA_TRANSLATIONS = {
       filterHazard: 'Alertes danger ({count})',
       filterDevice: 'Contrôles appareils ({count})',
       filterNetwork: 'Réseau & Système ({count})',
+      filterAi: 'Analyse IA ({count})',
       cleanupBtn: 'Purger > 30 jours',
       clearAllBtn: 'Tout effacer',
       deleteItemBtn: 'Supprimer',
@@ -1554,6 +1559,7 @@ export const EXTRA_TRANSLATIONS = {
       catDevice: 'Contrôle appareil',
       catNetwork: 'Basculement réseau',
       catSystem: 'Événement système',
+      catAi: 'Analyse IA',
       emptyTitle: 'Aucune notification au cours des 30 derniers jours',
       emptyDesc: 'Les nouvelles alertes incendie, commandes et transitions réseau seront enregistrées ici et supprimées automatiquement après 30 jours.',
       keyPathLabel: 'Chemin par défaut de la clé de compte de service'
@@ -2070,6 +2076,7 @@ export const EXTRA_TRANSLATIONS = {
       filterHazard: 'Gefahrenalarme ({count})',
       filterDevice: 'Gerätesteuerung ({count})',
       filterNetwork: 'Netzwerk & System ({count})',
+      filterAi: 'KI-Analyse ({count})',
       cleanupBtn: '30-Tage-Bereinigung starten',
       clearAllBtn: 'Gesamten Verlauf löschen',
       deleteItemBtn: 'Löschen',
@@ -2080,6 +2087,7 @@ export const EXTRA_TRANSLATIONS = {
       catDevice: 'Gerätesteuerung',
       catNetwork: 'Netzwerk-Umschaltung',
       catSystem: 'Systemereignis',
+      catAi: 'KI-Analyse',
       emptyTitle: 'Keine Benachrichtigungen in den letzten 30 Tagen',
       emptyDesc: 'Neue Brandalarme, Gerätebefehle und Netzwerkübergänge werden hier automatisch protokolliert und nach 30 Tagen gelöscht.',
       keyPathLabel: 'Standardpfad für Dienstkonto-Schlüssel'

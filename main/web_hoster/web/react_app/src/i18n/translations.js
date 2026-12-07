@@ -516,6 +516,7 @@ export const TRANSLATIONS = {
       filterHazard: 'Hazard Alerts ({count})',
       filterDevice: 'Device Controls ({count})',
       filterNetwork: 'Network & System ({count})',
+      filterAi: 'AI Analysis ({count})',
       cleanupBtn: 'Run 30-Day Auto-Purge',
       clearAllBtn: 'Clear All History',
       deleteItemBtn: 'Delete',
@@ -526,6 +527,7 @@ export const TRANSLATIONS = {
       catDevice: 'Device Control',
       catNetwork: 'Network Failover',
       catSystem: 'System Event',
+      catAi: 'AI Analysis',
       emptyTitle: 'No notifications in the last 30 days',
       emptyDesc: 'New fire safety alerts, device commands, and network transitions will automatically be recorded here and purged after 30 days.',
       keyPathLabel: 'Default Service Account Path'
@@ -1054,6 +1056,7 @@ export const TRANSLATIONS = {
       filterHazard: 'Cảnh báo nguy hiểm ({count})',
       filterDevice: 'Điều khiển thiết bị ({count})',
       filterNetwork: 'Mạng & Hệ thống ({count})',
+      filterAi: 'Phân tích AI ({count})',
       cleanupBtn: 'Quét xóa thông báo > 30 ngày',
       clearAllBtn: 'Xóa toàn bộ lịch sử',
       deleteItemBtn: 'Xóa',
@@ -1064,6 +1067,7 @@ export const TRANSLATIONS = {
       catDevice: 'Điều khiển thiết bị',
       catNetwork: 'Chuyển mạch mạng',
       catSystem: 'Sự kiện hệ thống',
+      catAi: 'Phân tích AI',
       emptyTitle: 'Không có thông báo nào trong 30 ngày qua',
       emptyDesc: 'Các cảnh báo an toàn cháy nổ, thao tác thiết bị và sự kiện chuyển mạch mạng sẽ tự động được ghi lại tại đây và tự động xóa sau 30 ngày.',
       keyPathLabel: 'Đường dẫn khóa Service Account mặc định'
@@ -1580,6 +1584,7 @@ export const TRANSLATIONS = {
       filterHazard: '危险警报 ({count})',
       filterDevice: '设备控制 ({count})',
       filterNetwork: '网络与系统 ({count})',
+      filterAi: 'AI 分析 ({count})',
       cleanupBtn: '清理超过 30 天的通知',
       clearAllBtn: '清空全部历史',
       deleteItemBtn: '删除',
@@ -1590,6 +1595,7 @@ export const TRANSLATIONS = {
       catDevice: '设备控制',
       catNetwork: '网络切换',
       catSystem: '系统事件',
+      catAi: 'AI 分析',
       emptyTitle: '最近 30 天内暂无通知记录',
       emptyDesc: '新的消防安全警报、设备控制操作和网络切换事件将自动记录在此，并在 30 天后自动删除。',
       keyPathLabel: '默认服务账号密钥路径'

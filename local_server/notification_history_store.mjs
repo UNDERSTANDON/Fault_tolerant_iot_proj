@@ -14,8 +14,8 @@ export const NOTIFICATION_RETENTION_DAYS = 30;
 export const NOTIFICATION_RETENTION_MS = NOTIFICATION_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 export const MAX_NOTIFICATION_HISTORY_ITEMS = 500;
 
-const ALLOWED_TYPES = new Set(['error', 'warning', 'success', 'info']);
-const ALLOWED_CATEGORIES = new Set(['hazard', 'device', 'network', 'system']);
+const ALLOWED_TYPES = new Set(['error', 'warning', 'success', 'info', 'ai']);
+const ALLOWED_CATEGORIES = new Set(['hazard', 'device', 'network', 'system', 'ai']);
 
 function isWithinDirectory(parentDir, targetPath) {
   const relative = path.relative(parentDir, targetPath);
@@ -59,6 +59,9 @@ function inferCategory({ category, type, titleKey, messageKey }) {
   ) {
     return 'network';
   }
+  if (type === 'ai') {
+    return 'ai';
+  }
   if (type === 'error') {
     return 'hazard';
   }
@@ -91,7 +94,7 @@ function formatEventAnalysisNotification(item, projectId, retentionMs, now) {
           ? 'Hazard warning AI analysis'
           : 'Hazard alert AI analysis';
       message = `${item.analysis.assessment === 'review' ? 'Review — ' : ''}${item.analysis.summary} Recommendation: ${item.analysis.recommendation}`;
-      type = isCritical || item.analysis.assessment === 'review' ? 'warning' : 'info';
+      type = 'ai';
     } else {
       title = isCritical
         ? 'Critical hazard AI analysis failed'
@@ -99,18 +102,18 @@ function formatEventAnalysisNotification(item, projectId, retentionMs, now) {
           ? 'Hazard warning AI analysis failed'
           : 'Hazard alert AI analysis failed';
       message = `Hazard AI analysis did not complete (${item.errorCode || 'unknown'}).`;
-      type = 'warning';
+      type = 'ai';
     }
   } else {
     source = 'Firebase synthetic test analysis';
     if (noticeStatus === 'completed') {
       title = 'Synthetic event AI analysis';
       message = `Synthetic test only: ${item.analysis.assessment === 'review' ? 'Review — ' : ''}${item.analysis.summary} Recommendation: ${item.analysis.recommendation}`;
-      type = item.analysis.assessment === 'review' ? 'warning' : 'info';
+      type = 'ai';
     } else {
       title = 'Synthetic event AI analysis failed';
       message = `Synthetic test analysis did not complete (${item.errorCode || 'unknown'}).`;
-      type = 'warning';
+      type = 'ai';
     }
   }
 
@@ -121,7 +124,7 @@ function formatEventAnalysisNotification(item, projectId, retentionMs, now) {
     id,
     projectId,
     type,
-    category: 'system',
+    category: 'ai',
     title,
     message,
     source,

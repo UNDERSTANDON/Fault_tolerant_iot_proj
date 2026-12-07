@@ -1,4 +1,4 @@
-import { CheckCircle2, AlertTriangle, AlertCircle, Info, X } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, AlertCircle, Info, Sparkles, X } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
 import styles from './Notification.module.css';
 
@@ -15,6 +15,8 @@ export default function Notification({ notifications, onDismiss }) {
         return <AlertTriangle size={18} className={styles.iconWarning} />;
       case 'error':
         return <AlertCircle size={18} className={styles.iconError} />;
+      case 'ai':
+        return <Sparkles size={18} className={styles.iconAi} />;
       case 'info':
       default:
         return <Info size={18} className={styles.iconInfo} />;

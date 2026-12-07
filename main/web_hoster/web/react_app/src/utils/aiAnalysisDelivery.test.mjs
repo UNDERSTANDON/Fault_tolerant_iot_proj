@@ -126,7 +126,8 @@ test('collectAiAnalysisNotifications surfaces initial latest once, handles PROCE
   const initial = collectAiAnalysisNotifications([existingCompleted, olderCompleted], state);
   assert.equal(initial.length, 1);
   assert.equal(initial[0].id, 'ai-analysis-aabbccddeeff-0011223344556677-1-completed');
-  assert.equal(initial[0].category, 'system');
+  assert.equal(initial[0].type, 'ai');
+  assert.equal(initial[0].category, 'ai');
   assert.equal(initial[0].title, 'Synthetic event AI analysis');
   assert.ok(initial[0].message.includes('Synthetic test only:'));
   assert.equal(initial[0].skipHistory, true);
@@ -161,7 +162,7 @@ test('collectAiAnalysisNotifications surfaces initial latest once, handles PROCE
   const afterComplete = collectAiAnalysisNotifications([completedFresh, existingCompleted], state);
   assert.equal(afterComplete.length, 1);
   assert.equal(afterComplete[0].id, 'ai-analysis-aabbccddeeff-1111222233334444-1-completed');
-  assert.equal(afterComplete[0].type, 'warning');
+  assert.equal(afterComplete[0].type, 'ai');
   assert.equal(afterComplete[0].skipHistory, true);
 
   // Repeated poll after completion: no duplicate
@@ -216,7 +217,8 @@ test('collectAiAnalysisHistoryRecords maps all COMPLETED/FAILED analyses to haza
 
   assert.equal(records.length, 2);
   for (const record of records) {
-    assert.equal(record.category, 'system');
+    assert.equal(record.type, 'ai');
+    assert.equal(record.category, 'ai');
     assert.match(record.id, /^[a-zA-Z0-9_-]{4,96}$/);
     assert.equal(record.source, 'Firebase synthetic test analysis');
   }
@@ -287,16 +289,17 @@ test('formats hw (warning) and crit (critical) hazard AI analyses with non-loopi
   assert.equal(records.length, 3);
   assert.equal(records[0].id, 'ai-analysis-hw-mq2-alert-1700000000-completed');
   assert.equal(records[0].title, 'Hazard warning AI analysis');
-  assert.equal(records[0].category, 'system');
+  assert.equal(records[0].type, 'ai');
+  assert.equal(records[0].category, 'ai');
   assert.equal(records[0].source, 'Firebase hazard AI analysis');
 
   assert.equal(records[1].id, 'ai-analysis-crit-mq2-smoke-42-completed');
   assert.equal(records[1].title, 'Critical hazard AI analysis');
-  assert.equal(records[1].category, 'system');
-  assert.equal(records[1].type, 'warning');
+  assert.equal(records[1].type, 'ai');
+  assert.equal(records[1].category, 'ai');
 
   assert.equal(records[2].id, 'ai-analysis-toast-1700000002-ab12-completed');
   assert.equal(records[2].title, 'Hazard alert AI analysis');
-  assert.equal(records[2].category, 'system');
-  assert.equal(records[2].type, 'warning');
+  assert.equal(records[2].type, 'ai');
+  assert.equal(records[2].category, 'ai');
 });
