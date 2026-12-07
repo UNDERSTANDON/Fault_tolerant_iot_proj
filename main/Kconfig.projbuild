@@ -41,14 +41,6 @@ config CONNECTIVITY_MQTT_USE_CUSTOM_CA
         CA certificate for a development broker. The PEM is embedded in the
         firmware image; never put the CA private key in the project.
 
-config CONNECTIVITY_ENABLE_MOCK_EVENT_NOTIFICATIONS
-    bool "Publish synthetic warning/critical notifications for testing"
-    default n
-    help
-        Test only. Publishes four synthetic warning/critical notification
-        events to the isolated test topic after MQTT connects. Keep disabled
-        in production firmware.
-
 config CONNECTIVITY_FALLBACK_AP_SSID
     string "Fallback access point SSID"
     default "ESP32_Fault_Tolerant_IoT_LAN"
