@@ -9,6 +9,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   Info,
+  Sparkles,
   Cloud,
   HardDrive,
   KeyRound
@@ -60,6 +61,9 @@ export default function NotificationHistoryView({
   };
 
   const getCategoryGroup = (item) => {
+    if (item.category === 'ai' || item.type === 'ai' || String(item.id || '').startsWith('ai-analysis-')) {
+      return 'AI';
+    }
     if (item.category === 'hazard') return 'HAZARD';
     if (item.category === 'device') return 'DEVICE';
     return 'NETWORK';
@@ -68,6 +72,7 @@ export default function NotificationHistoryView({
   const hazardCount = notificationHistory.filter((item) => getCategoryGroup(item) === 'HAZARD').length;
   const deviceCount = notificationHistory.filter((item) => getCategoryGroup(item) === 'DEVICE').length;
   const networkCount = notificationHistory.filter((item) => getCategoryGroup(item) === 'NETWORK').length;
+  const aiCount = notificationHistory.filter((item) => getCategoryGroup(item) === 'AI').length;
 
   const filteredItems = notificationHistory.filter((item) => {
     if (activeFilter === 'ALL') return true;
@@ -75,6 +80,9 @@ export default function NotificationHistoryView({
   });
 
   const getCategoryLabel = (item) => {
+    if (getCategoryGroup(item) === 'AI') {
+      return t('historyView.catAi');
+    }
     switch (item.category) {
       case 'hazard':
         return t('historyView.catHazard');
@@ -89,6 +97,8 @@ export default function NotificationHistoryView({
 
   const getCardStyle = (type) => {
     switch (type) {
+      case 'ai':
+        return styles.cardAi;
       case 'error':
         return styles.cardHazard;
       case 'warning':
@@ -102,6 +112,8 @@ export default function NotificationHistoryView({
 
   const getIconBoxStyle = (type) => {
     switch (type) {
+      case 'ai':
+        return styles.iconAi;
       case 'error':
         return styles.iconHazard;
       case 'warning':
@@ -115,6 +127,8 @@ export default function NotificationHistoryView({
 
   const renderIcon = (type) => {
     switch (type) {
+      case 'ai':
+        return <Sparkles size={18} />;
       case 'error':
         return <AlertCircle size={18} />;
       case 'warning':
@@ -315,6 +329,16 @@ export default function NotificationHistoryView({
             onClick={() => setActiveFilter('NETWORK')}
           >
             <span>{t('historyView.filterNetwork', { count: networkCount })}</span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeFilter === 'AI'}
+            className={`${styles.filterTab} ${activeFilter === 'AI' ? styles.filterTabActive : ''}`}
+            onClick={() => setActiveFilter('AI')}
+          >
+            <span>{t('historyView.filterAi', { count: aiCount })}</span>
           </button>
         </div>
       </div>

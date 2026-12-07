@@ -103,6 +103,13 @@
   color: var(--accent-primary);
 }
 
+.ai {
+  border-left-color: #8b5cf6;
+}
+.iconAi {
+  color: #8b5cf6;
+}
+
 @keyframes slideIn {
   from {
     transform: translateY(20px);

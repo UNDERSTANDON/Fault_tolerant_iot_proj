@@ -22,9 +22,10 @@ const DEFAULT_FIREBASE_PROJECT_ID = 'testprojectesp32s3forfirebase';
 const DEFAULT_FIREBASE_KEY_PATH = 'C:/Users/BAO HAO/AppData/Local/FaultTolerantIoT/firebase-test/service-account.json';
 
 function inferNotificationCategory({ category, type, titleKey, messageKey }) {
-  if (['hazard', 'device', 'network', 'system'].includes(category)) {
+  if (['hazard', 'device', 'network', 'system', 'ai'].includes(category)) {
     return category;
   }
+  if (type === 'ai') return 'ai';
   const combined = `${titleKey || ''} ${messageKey || ''}`.toLowerCase();
   if (combined.includes('smoke') || combined.includes('hazard')) return 'hazard';
   if (combined.includes('cmd') || combined.includes('device') || combined.includes('action')) return 'device';
